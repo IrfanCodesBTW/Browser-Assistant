@@ -1,0 +1,260 @@
+/* Glassmorphic Browser Assistant Styles */
+#gemini-assistant-root {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 2147483647;
+    /* Max z-index */
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #fff;
+    pointer-events: none;
+}
+
+.gemini-tab {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 8px;
+    /* Reduced padding */
+    width: 260px;
+    /* More compact */
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+    pointer-events: auto;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    overflow: hidden;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.gemini-tab.collapsed {
+    width: 32px;
+    /* Smaller icon */
+    height: 32px;
+    border-radius: 50%;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.2);
+    /* White transparent */
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: white;
+    font-size: 14px;
+    /* Scaled down */
+}
+
+.gemini-tab.collapsed.has-answer {
+    background: rgba(255, 255, 255, 0.95) !important;
+    /* Brighter white */
+    color: #000 !important;
+    /* Bold black */
+    font-weight: 900 !important;
+    font-size: 10px !important;
+    /* Smaller for WAIT/None/Ans */
+    border: 1px solid rgba(0, 0, 0, 0.2) !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3) !important;
+    text-transform: uppercase;
+}
+
+/* Specific sizing for single characters to make them pop */
+.gemini-tab.collapsed.has-answer[data-content="A"],
+.gemini-tab.collapsed.has-answer[data-content="B"],
+.gemini-tab.collapsed.has-answer[data-content="C"],
+.gemini-tab.collapsed.has-answer[data-content="D"],
+.gemini-tab.collapsed.has-answer[data-content="E"],
+.gemini-tab.collapsed.has-answer[data-content="OK"] {
+    font-size: 18px !important;
+}
+
+.gemini-tab.collapsed::before {
+    content: attr(data-content);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: inherit;
+    font-family: inherit;
+}
+
+.gemini-mode-indicator {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #ff5f56;
+    color: white;
+    font-size: 8px;
+    padding: 2px 4px;
+    border-radius: 10px;
+    font-weight: bold;
+    border: 1px solid white;
+}
+
+.gemini-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    font-size: 13px;
+    line-height: 1.5;
+    padding-right: 4px;
+}
+
+/* Code Block Styling */
+.gemini-code-container {
+    position: relative;
+    background: #1e1e1e;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.gemini-code-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 4px 10px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    font-size: 11px;
+    color: #888;
+}
+
+.gemini-code-block {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+    font-family: 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+    color: #d4d4d4;
+    background: #1e1e1e;
+    white-space: pre;
+    min-height: 40px;
+    /* Ensure it's never too small */
+}
+
+.gemini-copy-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    color: #ccc;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 2px 6px;
+    transition: all 0.2s;
+}
+
+.gemini-copy-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+
+.gemini-copy-btn.copied {
+    border-color: #10b981;
+    color: #10b981;
+}
+
+.gemini-provider-badge {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: #6e8efb;
+    margin-bottom: 5px;
+    opacity: 0.8;
+}
+
+.gemini-btn {
+    background: linear-gradient(135deg, #6e8efb, #a777e3);
+    border: none;
+    border-radius: 6px;
+    color: white;
+    padding: 6px 10px;
+    /* Reduced padding */
+    width: 100%;
+    font-weight: 500;
+    font-size: 12px;
+    /* Smaller font */
+    cursor: pointer;
+    margin-bottom: 8px;
+    /* Reduced margin */
+    transition: opacity 0.2s;
+}
+
+.gemini-btn:hover {
+    opacity: 0.9;
+}
+
+.gemini-answer {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-left: 3px solid #6e8efb;
+}
+
+.gemini-question-text {
+    font-weight: 500;
+    margin-bottom: 4px;
+    color: #fff;
+}
+
+.gemini-answer-text {
+    color: #10b981;
+    /* Green color for answers */
+    font-weight: 600;
+}
+
+.gemini-loading {
+    text-align: center;
+    padding: 20px;
+    color: #bbb;
+}
+
+/* Mode Switcher Styling */
+.gemini-mode-switcher {
+    display: flex;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 2px;
+    margin-bottom: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mode-btn {
+    flex: 1;
+    background: none;
+    border: none;
+    color: #888;
+    font-size: 10px;
+    padding: 4px 0;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.2s;
+    font-weight: 500;
+}
+
+.mode-btn.active {
+    background: rgba(110, 142, 251, 0.8);
+    color: white;
+}
+
+.mode-btn:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Custom Scrollbar */
+.gemini-body::-webkit-scrollbar {
+    width: 4px;
+}
+
+.gemini-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.gemini-body::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+}
