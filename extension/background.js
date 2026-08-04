@@ -1,14 +1,17 @@
-// Background script for Browser Assistant
+// Browser Assistant v2.0 — Background Service Worker
+// Handles tab capture for vision scanning
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "captureVisibleTab") {
-        chrome.tabs.captureVisibleTab(null, { format: "png" }, (dataUrl) => {
+        chrome.tabs.captureVisibleTab(null, { format: "png", quality: 90 }, (dataUrl) => {
             if (chrome.runtime.lastError) {
-                console.error("Capture failed:", chrome.runtime.lastError.message);
+                console.error("[Assistant BG] Capture failed:", chrome.runtime.lastError.message);
                 sendResponse({ error: chrome.runtime.lastError.message });
             } else {
+                console.log("[Assistant BG] Tab captured successfully.");
                 sendResponse({ dataUrl: dataUrl });
             }
         });
-        return true; // Keep the message channel open for async response
+        return true; // Keep message channel open for async response
     }
 });

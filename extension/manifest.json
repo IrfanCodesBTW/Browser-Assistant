@@ -1,12 +1,13 @@
 {
     "manifest_version": 3,
     "name": "Browser Assistant",
-    "version": "1.0",
-    "description": "Scans webpage for MCQs and fetches answers via Gemini API.",
+    "version": "2.0",
+    "description": "Intelligent browser assistant for MCQ solving and code assistance. Stealth-capable with AI-powered analysis.",
     "permissions": [
         "activeTab",
         "scripting",
-        "tabs"
+        "tabs",
+        "storage"
     ],
     "background": {
         "service_worker": "background.js"

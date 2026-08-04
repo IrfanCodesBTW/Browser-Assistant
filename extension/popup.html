@@ -4,26 +4,225 @@
 <head>
     <meta charset="UTF-8">
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
-            width: 200px;
-            padding: 10px;
-            font-family: sans-serif;
+            width: 280px;
+            padding: 16px;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f0f19;
+            color: #f0f0f5;
         }
 
-        h3 {
-            margin-top: 0;
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 14px;
         }
 
-        p {
-            font-size: 12px;
-            color: #666;
+        .logo {
+            font-size: 18px;
+        }
+
+        .title {
+            font-size: 15px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #6e8efb, #a777e3);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .version {
+            font-size: 9px;
+            color: #555;
+            background: rgba(255,255,255,0.05);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        .status-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 0;
+        }
+
+        .status-label {
+            font-size: 11px;
+            color: #8888aa;
+        }
+
+        .status-value {
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .status-ok { color: #10b981; }
+        .status-err { color: #ef4444; }
+        .status-warn { color: #f59e0b; }
+
+        .dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            margin-right: 4px;
+        }
+
+        .dot-ok { background: #10b981; }
+        .dot-err { background: #ef4444; }
+
+        .shortcuts {
+            margin-bottom: 12px;
+        }
+
+        .shortcuts-title {
+            font-size: 10px;
+            font-weight: 700;
+            color: #555;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .shortcut-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 3px 0;
+        }
+
+        kbd {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            min-width: 22px;
+            text-align: center;
+            color: #ccc;
+        }
+
+        .shortcut-desc {
+            font-size: 11px;
+            color: #8888aa;
+        }
+
+        .footer {
+            text-align: center;
+            font-size: 10px;
+            color: #333;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+
+        #health-status {
+            font-size: 10px;
+            color: #555;
+            text-align: center;
+            padding: 4px 0;
+            cursor: pointer;
+        }
+
+        #health-status:hover {
+            color: #6e8efb;
         }
     </style>
 </head>
 
 <body>
-    <h3>Gemini Assistant</h3>
-    <p>Extension is active. Click the ✨ tab on any webpage to scan for answers.</p>
+    <div class="header">
+        <span class="logo">⚡</span>
+        <span class="title">Browser Assistant</span>
+        <span class="version">v2.0</span>
+    </div>
+
+    <div class="status-card">
+        <div class="status-row">
+            <span class="status-label">Extension</span>
+            <span class="status-value status-ok"><span class="dot dot-ok"></span>Active</span>
+        </div>
+        <div class="status-row">
+            <span class="status-label">Server</span>
+            <span class="status-value" id="server-status"><span class="dot dot-err"></span>Checking...</span>
+        </div>
+    </div>
+
+    <div class="shortcuts">
+        <div class="shortcuts-title">Shortcuts</div>
+        <div class="shortcut-row">
+            <kbd>`</kbd>
+            <span class="shortcut-desc">Scan page (text)</span>
+        </div>
+        <div class="shortcut-row">
+            <kbd>\</kbd>
+            <span class="shortcut-desc">Vision scan (screenshot)</span>
+        </div>
+        <div class="shortcut-row">
+            <kbd>[</kbd>
+            <span class="shortcut-desc">Toggle minimal mode</span>
+        </div>
+        <div class="shortcut-row">
+            <kbd>]</kbd>
+            <span class="shortcut-desc">Stealth mode</span>
+        </div>
+        <div class="shortcut-row">
+            <kbd>Esc</kbd>
+            <span class="shortcut-desc">Close panel</span>
+        </div>
+    </div>
+
+    <div id="health-status" onclick="checkHealth()">Click to check server health</div>
+
+    <div class="footer">Built with ⚡ for Saarthi AI</div>
+
+    <script>
+        async function checkHealth() {
+            const el = document.getElementById('server-status');
+            const healthEl = document.getElementById('health-status');
+            try {
+                const res = await fetch('http://localhost:8000/health');
+                const data = await res.json();
+
+                if (data.status === 'ok') {
+                    el.innerHTML = '<span class="dot dot-ok"></span>Connected';
+                    el.className = 'status-value status-ok';
+
+                    const providers = data.providers;
+                    let details = [];
+                    for (const [name, info] of Object.entries(providers)) {
+                        details.push(`${name}: ${info.healthy ? '✅' : '❌'}`);
+                    }
+                    healthEl.textContent = details.join(' | ') + ` | Cache: ${data.cache_size}`;
+                    healthEl.style.color = '#10b981';
+                }
+            } catch (e) {
+                el.innerHTML = '<span class="dot dot-err"></span>Offline';
+                el.className = 'status-value status-err';
+                healthEl.textContent = 'Server not running. Start with: python main.py';
+                healthEl.style.color = '#ef4444';
+            }
+        }
+
+        // Auto-check on open
+        checkHealth();
+    </script>
 </body>
 
 </html>

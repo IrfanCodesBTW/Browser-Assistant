@@ -1,17 +1,30 @@
-# Python
+# Python & Virtual Environments
 __pycache__/
 *.py[cod]
 *$py.class
-.env
 venv/
 env/
 .venv/
+ENV/
 
-# Extension
+# Environment Variables & Secrets
+.env
+*.env
+!.env.example
+
+# PyInstaller & Build artifacts
+build/
+dist/
+*.spec
+
+# Extension & Browser packaging
 .DS_Store
+Thumbs.db
 *.crx
 *.pem
 
-# IDEs
+# IDE & Editor Configs
 .vscode/
 .idea/
+*.swp
+*.swo
