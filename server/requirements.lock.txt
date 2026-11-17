@@ -380,13 +380,14 @@ tree-sitter-embedded-template==0.25.0 \
     --hash=sha256:fa0d06467199aeb33fb3d6fa0665bf9b7d5a32621ffdaf37fd8249f8a8050649 \
     --hash=sha256:fc7aacbc2985a5d7e7fe7334f44dffe24c38fb0a8295c4188a04cf21a3d64a73
     # via tree-sitter-language-pack
-tree-sitter-language-pack==0.13.0 \
-    --hash=sha256:032034c5e27b1f6e00730b9e7c2dbc8203b4700d0c681fd019d6defcf61183ec \
-    --hash=sha256:0d4f261fce387ae040dae7e4d1c1aca63d84c88320afcc0961c123bec0be8377 \
-    --hash=sha256:0e7eae812b40a2dc8a12eb2f5c55e130eb892706a0bee06215dd76affeb00d07 \
-    --hash=sha256:1cdbc88a03dacd47bec69e56cc20c48eace1fbb6f01371e89c3ee6a2e8f34db1 \
-    --hash=sha256:78f369dc4d456c5b08d659939e662c2f9b9fba8c0ec5538a1f973e01edfcf04d \
-    --hash=sha256:7fdacf383418a845b20772118fcb53ad245f9c5d409bd07dae16acec65151756
+tree-sitter-language-pack==1.25.0 \
+    --hash=sha256:17862646e7ca85d67ac0704da9494960df66c845c74ed617746608448a94ea03 \
+    --hash=sha256:40237b76d66327e4ed42dce56b49542830375688e2ed6c70b58560a0f0deb47e \
+    --hash=sha256:537d5237a1392cd665ccd82d45eb4b3697d1094e99fc0d5f366feafcc6f95aff \
+    --hash=sha256:5b42dd79f23e6641e0c9f0e37776a84c7c2d304bf0b342fc52f7d1548108bfd0 \
+    --hash=sha256:8dc0dcdf9ec0570c4b25fc81061c2b1f3e14d90703b3aeb4acc894c55d036ac3 \
+    --hash=sha256:b353f9e311f222b004606ddfa6f573d878872287a3038fe5cc1a09a2648da901 \
+    --hash=sha256:d29fc400eb0e95a7d5bbaf7a3abe8daff379183c6103bb80a66c9ddd9a2abaa0
     # via -r server/requirements.txt
 tree-sitter-yaml==0.7.2 \
     --hash=sha256:0807b7966e23ddf7dddc4545216e28b5a58cdadedcecca86b8d8c74271a07870 \
