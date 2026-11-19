@@ -1,25 +1,78 @@
-// Popup health check script
+// Popup health check and server connection settings
 const el = document.getElementById('server-status');
-new Promise<{ groq_configured?: boolean }>((resolve, reject) => {
-    chrome.runtime.sendMessage(
-        { action: 'apiRequest', path: '/health', method: 'GET' },
-        (response) => {
-            if (chrome.runtime.lastError || !response || response.error || !response.ok) {
-                reject(new Error(response?.error || 'Server unavailable'));
+const serverUrlInput = document.getElementById('server-url') as HTMLInputElement | null;
+const apiTokenInput = document.getElementById('api-token') as HTMLInputElement | null;
+const saveConnection = document.getElementById('save-connection') as HTMLButtonElement | null;
+const connectionStatus = document.getElementById('connection-status');
+let healthRevision = 0;
+
+type HealthResponse = {
+    ok?: boolean;
+    status?: number;
+    data?: { groq_configured?: boolean; detail?: string };
+    error?: string;
+};
+
+async function checkServerHealth() {
+    const revision = ++healthRevision;
+    el.textContent = 'Checking…';
+    el.className = '';
+    const send = (path: string, method: string) =>
+        chrome.runtime.sendMessage<AssistantMessage, HealthResponse>({ action: 'apiRequest', path, method });
+    try {
+        const response = await send('/health', 'GET');
+        if (revision !== healthRevision) return;
+        if (!response) throw new Error('Server unavailable');
+        if (response.error) throw new Error(response.error);
+        if (!response.ok) {
+            el.textContent = response.status === 401 ? 'token rejected' : 'offline';
+            el.className = 'offline';
+            return;
+        }
+        // /health is public so hosting platforms can probe it, so a deployed
+        // server needs one authenticated request to prove the token works.
+        const stored = await chrome.storage.local.get('assistantApiToken');
+        const token = typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken.trim() : '';
+        if (token) {
+            const probe = await send('/history', 'GET');
+            if (revision !== healthRevision) return;
+            if (probe?.status === 401) {
+                el.textContent = 'token rejected';
+                el.className = 'offline';
                 return;
             }
-            resolve(response.data);
-        },
-    );
-})
-    .then(d => {
-        el.textContent = d.groq_configured ? 'online (Groq ✓)' : 'online (no Groq key)';
+        }
+        const data = response.data || {};
+        el.textContent = data.groq_configured ? 'online (Groq ✓)' : 'online (no Groq key)';
         el.className = 'online';
-    })
-    .catch(() => {
+    } catch {
+        if (revision !== healthRevision) return;
         el.textContent = 'offline';
         el.className = 'offline';
+    }
+}
+
+if (serverUrlInput && apiTokenInput && saveConnection) {
+    void chrome.storage.local.get(['assistantServerUrl', 'assistantApiToken']).then(stored => {
+        serverUrlInput.value = typeof stored.assistantServerUrl === 'string' ? stored.assistantServerUrl : '';
+        apiTokenInput.value = typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken : '';
+    }).catch(() => {});
+    saveConnection.addEventListener('click', () => {
+        const url = serverUrlInput.value.trim().replace(/\/+$/, '');
+        const token = apiTokenInput.value.trim();
+        serverUrlInput.value = url;
+        apiTokenInput.value = token;
+        if (connectionStatus) connectionStatus.textContent = 'Saving…';
+        void chrome.storage.local.set({ assistantServerUrl: url, assistantApiToken: token })
+            .then(async () => {
+                if (connectionStatus) connectionStatus.textContent = 'Saved';
+                await checkServerHealth();
+            })
+            .catch(() => { if (connectionStatus) connectionStatus.textContent = 'Could not save'; });
     });
+}
+
+void checkServerHealth();
 
 const journalCountdown = document.getElementById('journal-countdown');
 let journalTimers: AssistantJournalTimer[] = [];

@@ -1906,7 +1906,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         );
         if (!response) throw new Error('Local server did not respond');
         if (response.error) {
-            if (response.error.startsWith('Local server is offline')) setServerStatus(false);
+            if (response.error.startsWith('Assistant server is offline')) setServerStatus(false);
             throw new Error(response.error);
         }
         if (path !== '/health' && response.status) setServerStatus(true);
@@ -1957,24 +1957,33 @@ function mountJournalCountdown(signal: AbortSignal) {
     }
 
     // ── Server health check ───────────────────────────────────────────────────
-    function setServerStatus(online: boolean) {
+    function setServerStatus(online: boolean, detail = '') {
         serverOnline = online;
         const dot = root.querySelector('.status-dot');
         if (!dot) return;
         dot.classList.remove('unknown', 'online', 'offline');
         dot.classList.add(online ? 'online' : 'offline');
-        dot.setAttribute('title', online ? 'Server online' : 'Server offline');
+        dot.setAttribute('title', detail || (online ? 'Server online' : 'Server offline'));
     }
 
     async function checkServer() {
         let online = false;
+        let detail = '';
         try {
             const res = await apiRequest('/health', 'GET');
             online = res.ok;
+            if (!res.ok) {
+                detail = res.status === 401
+                    ? 'Access token rejected. Update it in the extension popup.'
+                    : (res.data?.detail as string) || 'Server offline';
+            }
             const version = res.data?.version;
             if (online && typeof version === 'string' && /^\d+(?:\.\d+){1,3}$/.test(version)) backendVersion = version;
-        } catch { /* The next request can reconnect when the backend starts. */ }
-        if (!disposed) { setServerStatus(online); updateAutomationUI(); }
+        } catch (error) {
+            // The next request can reconnect when the backend starts.
+            detail = error.message?.includes('offline') ? 'Server offline' : (error.message || '');
+        }
+        if (!disposed) { setServerStatus(online, detail); updateAutomationUI(); }
     }
 
     // Check once on load

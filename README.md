@@ -83,6 +83,10 @@ For cloud inference, set `GROQ_API_KEY` in your `.env` to your own key from [Gro
 
 For local text inference, install [Ollama](https://github.com/ollama/ollama), run `ollama pull llama3`, and ensure its service is running. Leave all Groq key fields empty to keep text inference on Ollama; when a Groq key is present, Groq is tried first. Set `OLLAMA_MODEL` to an installed model name. Vision scans require Groq and have no Ollama fallback. See [configuration and troubleshooting](docs/SETUP.md).
 
+### Hosted backend (Render)
+
+The backend can run on Render instead of your Mac, so no terminal has to stay open. The repository ships a [`render.yaml`](render.yaml) blueprint that builds `server/Dockerfile`, binds Render's `$PORT`, and keeps `/health` public for platform probes. Set `ASSISTANT_API_TOKEN` so the public URL cannot spend your Groq quota, then open the extension popup's **Connection** card and save the service URL and token. Leave those fields empty to return to `http://127.0.0.1:8000`. A five-minute GitHub Actions ping keeps a free instance from sleeping. Full steps, limits and token rotation are in [deploying to Render](docs/RENDER_DEPLOY.md).
+
 ### Install and try the extension
 
 1. Extract the extension ZIP from Releases. If using a clone or the source ZIP, run `npm ci` and `npm run build` from its root to prepare the `extension` folder.
@@ -95,7 +99,7 @@ The toolbar popup reports backend status. In-page shortcuts are backtick (open),
 
 ## Data and permissions
 
-The backend binds to `127.0.0.1:8000` by default and has **no authentication**. Keep it local. Its address is fixed in the extension.
+The backend binds to `127.0.0.1:8000` by default. A hosted deployment should set `ASSISTANT_API_TOKEN`, which makes every route except `/health`, `/practice` and `/favicon.ico` require the matching `X-Assistant-Token` header. The extension's Server URL and Access token live in its popup, not in code.
 
 The manifest requests `activeTab`, `tabs`, `scripting`, and `clipboardWrite`, plus access to all URLs and localhost. Content scripts run on matching pages; scripting bridges supported page editors, tabs support capture and messaging, and clipboard access supports code copying. These are broad permissions; install only if you accept page access.
 

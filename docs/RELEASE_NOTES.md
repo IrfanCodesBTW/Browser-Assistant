@@ -1,3 +1,10 @@
+# Browser Assistant 2.9.22
+
+- The backend can run on Render, so the extension no longer needs a local server: `render.yaml` deploys `server/Dockerfile`, the process binds Render's `$PORT`, and the request guard accepts Render's hostname.
+- The popup has a Connection card with Server URL and Access token, so one build works against localhost or a deployment.
+- A deployed backend can require `ASSISTANT_API_TOKEN`; health probes stay public and everything else needs the header.
+- A five-minute keep-alive workflow keeps a free Render instance warm.
+
 # Browser Assistant 2.9.21
 
 - The interface is transparent and monochrome: every surface lost its fill, gradient, blur, shadow and colour, so the page shows through and borders, type and spacing carry the structure.

@@ -192,7 +192,7 @@ async def lifespan(_app: FastAPI):
             client.close()
 
 
-app = FastAPI(title="Browser Assistant API", version="2.9.21", lifespan=lifespan)
+app = FastAPI(title="Browser Assistant API", version="2.9.22", lifespan=lifespan)
 install_local_guards(app)
 
 @app.exception_handler(HTTPException)
@@ -1947,7 +1947,16 @@ if __name__ == "__main__":
     # loopback keeps direct local runs unavailable to other network devices.
     # Docker overrides SERVER_HOST because its published port is already bound
     # to the host loopback interface in docker-compose.yml.
-    from workspace_server import run_workspace_server
-    raise SystemExit(run_workspace_server(
-        os.getenv("SERVER_HOST", "127.0.0.1"), int(os.getenv("SERVER_PORT", "8000")), app.version,
-    ))
+    #
+    # A hosting platform such as Render sets PORT and expects a single process
+    # listening on 0.0.0.0, so the local workspace reloader is skipped there.
+    port = int(os.getenv("PORT") or os.getenv("SERVER_PORT", "8000"))
+    managed_port = bool(os.getenv("PORT"))
+    if managed_port:
+        import uvicorn
+        uvicorn.run(app, host=os.getenv("SERVER_HOST", "0.0.0.0"), port=port)
+    else:
+        from workspace_server import run_workspace_server
+        raise SystemExit(run_workspace_server(
+            os.getenv("SERVER_HOST", "127.0.0.1"), port, app.version,
+        ))

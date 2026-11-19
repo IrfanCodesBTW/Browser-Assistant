@@ -18,6 +18,19 @@
              <button type="button" id="open-separate-panel">Open separate panel for this tab</button>
              <p id="separate-panel-status" role="status" hidden></p>
         </section>
+        <section class="popup-card" aria-labelledby="popup-connection">
+            <h2 id="popup-connection">Connection</h2>
+            <label class="popup-field" for="server-url">Server URL</label>
+            <input class="popup-input" id="server-url" type="url" inputmode="url" autocomplete="off"
+                   spellcheck="false" placeholder="http://127.0.0.1:8000">
+            <label class="popup-field" for="api-token">Access token</label>
+            <input class="popup-input" id="api-token" type="password" autocomplete="off"
+                   spellcheck="false" placeholder="Only for a deployed server">
+            <div class="popup-actions">
+                <button type="button" id="save-connection">Save</button>
+                <span id="connection-status" role="status"></span>
+            </div>
+        </section>
         <section class="popup-card" aria-labelledby="popup-shortcuts">
             <h2 id="popup-shortcuts">Keyboard shortcuts</h2>
             <div class="shortcut-row"><span>Open panel</span> <span><kbd>`</kbd> <kbd>⌃⇧O</kbd></span></div>

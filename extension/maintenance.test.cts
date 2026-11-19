@@ -120,10 +120,13 @@ for(const fails of [false,true])test(`bounded API keepalive is cleaned up after 
         setInterval(fn,ms){assert.equal(ms,25000);pulse=fn;return 42;},clearInterval(id){assert.equal(id,42);cleared++;},
         fetch:()=>new Promise((resolve,reject)=>{finish=()=>fails?reject(Error('offline')):resolve({ok:true,status:200,text:async()=>'{"results":"[]"}'});}),
         chrome:{alarms:{create(){},onAlarm:{addListener(){}}},runtime:{id:'ours',getPlatformInfo(done){pings++;done();},
+            storage:{local:{get:async()=>({}),onChanged:{addListener(){}}}},
             onInstalled:{addListener(){}},onMessage:{addListener(fn){listener=fn;}}}}});
     vm.runInContext(fs.readFileSync(`${__dirname}/background.js`,'utf8'),ctx);
     const response=new Promise(resolve=>listener({action:'apiRequest',path:'/solve',method:'POST',body:{}},{id:'ours'},resolve));
-    pulse();assert.equal(pings,1);finish();await response;
+    pulse();assert.equal(pings,1);
+    for(let i=0;i<10&&!finish;i++)await Promise.resolve();
+    finish();await response;
     for(let i=0;i<5;i++)await Promise.resolve();
     assert.equal(cleared,1);
 });

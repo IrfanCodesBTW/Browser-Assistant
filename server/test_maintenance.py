@@ -2,6 +2,7 @@ import base64
 import asyncio
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -222,6 +223,18 @@ class LocalApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/history',headers={'Origin':'https://evil.example'}).status_code,403)
         self.assertEqual(self.client.get('/history',headers={'Host':'evil.example'}).status_code,400)
         self.assertEqual(self.client.get('/history',headers={'Origin':'null'}).status_code,403)
+
+    def test_access_token_is_required_off_public_paths(self):
+        headers = {'Host': 'demo.onrender.com'}
+        with patch.dict(os.environ, {'ASSISTANT_API_TOKEN': 'sekret',
+                                     'RENDER_EXTERNAL_HOSTNAME': 'demo.onrender.com'}):
+            self.assertEqual(self.client.get('/health', headers=headers).status_code, 200)
+            self.assertEqual(self.client.get('/practice', headers=headers).status_code, 200)
+            self.assertEqual(self.client.get('/history', headers=headers).status_code, 401)
+            self.assertEqual(self.client.get('/history', headers={**headers, 'X-Assistant-Token': 'wrong'}).status_code, 401)
+            self.assertEqual(self.client.get('/history', headers={**headers, 'X-Assistant-Token': 'sekret'}).status_code, 200)
+        # Without the deployment's hostname declared, the same Host is refused.
+        self.assertEqual(self.client.get('/health', headers=headers).status_code, 400)
 
     def test_unreadable_journal_syllabus_does_not_disable_other_routes(self):
         missing = self.path.with_name('missing-syllabus.json')

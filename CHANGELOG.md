@@ -1,3 +1,11 @@
+# 2.9.22
+
+- Run the backend on Render: `render.yaml` builds `server/Dockerfile`, `PORT` switches the server to a single `0.0.0.0` process, and Render's own hostname is accepted by the request guard.
+- Let the extension talk to any server: the popup has Server URL and Access token fields, read for every request, with `http://127.0.0.1:8000` as the default.
+- Protect a public deployment with `ASSISTANT_API_TOKEN`; `/health` and `/practice` stay public for platform probes, and every other route returns 401 without the header.
+- Report a rejected token in the popup instead of a generic outage, and carry the reason in the panel status tooltip.
+- Ping the health endpoint every five minutes from GitHub Actions so a free Render instance does not sleep.
+
 # 2.9.21
 
 - Replace the glass theme with a transparent, monochrome interface: no background fills, gradients, blur, shadows or coloured accents. The page stays visible through the panel, popup, journal card and separate window, and hierarchy comes from typography, spacing and 1px neutral rules.

@@ -1,9 +1,14 @@
 """Local browser-request guards and secret-safe error text; no user credentials stored."""
+import hmac
 import os
 import re
 from urllib.parse import urlsplit
 
 from starlette.responses import JSONResponse
+
+# Reachable without an access token: the health probe used by hosting platforms
+# and the bundled practice fixture page. Everything else stays private.
+PUBLIC_PATHS = frozenset({'/health', '/practice', '/favicon.ico'})
 
 
 def redact(value, secrets=()):
@@ -22,17 +27,31 @@ def sanitize_data(value, secrets=()):
     return redact(value, secrets) if isinstance(value, str) else value
 
 
-def install_local_guards(app):
-    allowed_hosts = {'localhost', '127.0.0.1', '::1', 'testserver'}
-    allowed_hosts.update(name.strip().lower() for name in os.getenv('SERVER_ALLOWED_HOSTS', '').split(',') if name.strip())
+def allowed_hosts():
+    """Loopback plus any host the deployment declares for itself."""
+    hosts = {'localhost', '127.0.0.1', '::1', 'testserver'}
+    declared = [os.getenv('SERVER_ALLOWED_HOSTS', ''), os.getenv('RENDER_EXTERNAL_HOSTNAME', ''),
+                os.getenv('RENDER_EXTERNAL_URL', '')]
+    for value in declared:
+        for name in value.split(','):
+            name = name.strip().lower()
+            if not name:
+                continue
+            try:
+                hosts.add(urlsplit(name).hostname or name)
+            except ValueError:
+                hosts.add(name)
+    return hosts
 
+
+def install_local_guards(app):
     @app.middleware('http')
     async def local_browser_guard(request, call_next):
         try:
             host = urlsplit('http://' + request.headers.get('host', '')).hostname
         except ValueError:
             return JSONResponse({'detail':'Invalid Host header.'}, status_code=400)
-        if not host or host.lower() not in allowed_hosts:
+        if not host or host.lower() not in allowed_hosts():
             return JSONResponse({'detail':'Host is not allowed for this local API.'}, status_code=400)
         origin = request.headers.get('origin')
         if origin:
@@ -44,4 +63,9 @@ def install_local_guards(app):
             local_origin = parsed.scheme in {'http', 'https'} and parsed.hostname in {'localhost','127.0.0.1','::1'}
             if not extension_origin and not local_origin:
                 return JSONResponse({'detail':'Cross-site access to the local API is not allowed.'}, status_code=403)
+        token = os.getenv('ASSISTANT_API_TOKEN', '').strip()
+        if token and request.method != 'OPTIONS' and request.url.path not in PUBLIC_PATHS:
+            provided = request.headers.get('x-assistant-token', '')
+            if not hmac.compare_digest(provided, token):
+                return JSONResponse({'detail':'Missing or invalid access token.'}, status_code=401)
         return await call_next(request)

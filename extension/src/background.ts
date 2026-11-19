@@ -1,5 +1,36 @@
 // Background script for Browser Assistant
 importScripts('editor-bridge.js', 'detached-panel-background.js');
+
+// The API can run on this machine or on a hosted deployment. Both values are
+// configured once from the popup and read here for every request.
+const DEFAULT_SERVER_URL = 'http://127.0.0.1:8000';
+type ApiSettings = { baseUrl: string; token: string };
+
+function normaliseServerUrl(value: unknown): string {
+    if (typeof value !== 'string') return DEFAULT_SERVER_URL;
+    const trimmed = value.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s]*)?$/i.test(trimmed)) return DEFAULT_SERVER_URL;
+    try {
+        const url = new URL(trimmed);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return DEFAULT_SERVER_URL;
+        return `${url.origin}${url.pathname}`.replace(/\/+$/, '') || url.origin;
+    } catch { return DEFAULT_SERVER_URL; }
+}
+
+// Read per request: the popup writes these while the service worker is alive,
+// and a stale cache would send one request to the previous server.
+async function readApiSettings(): Promise<ApiSettings> {
+    try {
+        const stored = await chrome.storage.local.get(['assistantServerUrl', 'assistantApiToken']);
+        return {
+            baseUrl: normaliseServerUrl(stored.assistantServerUrl),
+            token: typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken.trim() : '',
+        };
+    } catch {
+        return {baseUrl: DEFAULT_SERVER_URL, token: ''};
+    }
+}
+
 // A local build writes its release marker after all the scripts are ready.
 // Read the files from Chrome's own extension folder, independently of FastAPI.
 let updateCheckRunning = false;
@@ -292,25 +323,29 @@ chrome.runtime.onMessage.addListener((request: AssistantMessage, sender, sendRes
         let body;
         try { body = request.body === undefined ? undefined : JSON.stringify(request.body); }
         catch { sendResponse({error:'Invalid API request body'}); return false; }
+        const longRequest = ['/solve','/solve-vision','/journal'].includes(request.path);
         // Chrome documents an API pulse for bounded long-running operations.
         // Keep only an active inference request alive; never run an idle timer.
-        const longRequest = ['/solve','/solve-vision','/journal'].includes(request.path);
         const keepAlive = longRequest && typeof chrome.runtime.getPlatformInfo === 'function'
             ? setInterval(()=>chrome.runtime.getPlatformInfo(()=>{ void chrome.runtime.lastError; }),25000) : null;
-        fetch(`http://127.0.0.1:8000${request.path}`, {
-            signal: AbortSignal.timeout(['/solve', '/solve-vision', '/journal'].includes(request.path) ? 360000 : 8000),
-            method,
-            headers: { "Content-Type": "application/json" },
-            body,
+        void readApiSettings().then(async settings => {
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+            if (settings.token) headers["X-Assistant-Token"] = settings.token;
+            const response = await fetch(`${settings.baseUrl}${request.path}`, {
+                signal: AbortSignal.timeout(longRequest ? 360000 : 8000),
+                method,
+                headers,
+                body,
+            });
+            const text = await response.text();
+            let data;
+            try { data = text ? JSON.parse(text) : {}; }
+            catch { data = { detail: text || "Unexpected server response" }; }
+            sendResponse({ ok: response.ok, status: response.status, data });
         })
-            .then(async (response) => {
-                const text = await response.text();
-                let data;
-                try { data = text ? JSON.parse(text) : {}; }
-                catch { data = { detail: text || "Unexpected server response" }; }
-                sendResponse({ ok: response.ok, status: response.status, data });
-            })
-            .catch(error => sendResponse({ error: error.name === 'TimeoutError' ? 'Local server request timed out.' : 'Local server is offline. Start it with the project virtual environment.' }))
+            .catch(error => sendResponse({ error: error.name === 'TimeoutError'
+                ? 'Assistant server request timed out.'
+                : 'Assistant server is offline. Check the server URL in the extension popup.' }))
             .finally(()=>{if(keepAlive !== null)clearInterval(keepAlive);});
         return true;
     }

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: browser-assistant-api
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_API_KEY_2
+        sync: false
+      - key: GROQ_API_KEY_3
+        sync: false
+      - key: ASSISTANT_API_TOKEN
+        sync: false
+      # No Ollama on the host, so a missing model must fail fast instead of
+      # holding an answer for the full local timeout.
+      - key: OLLAMA_TIMEOUT_SECONDS
+        value: "20"
+      - key: HISTORY_DB_PATH
+        value: /tmp/scan_history.db
