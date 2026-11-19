@@ -4,14 +4,20 @@ const serverUrlInput = document.getElementById('server-url') as HTMLInputElement
 const apiTokenInput = document.getElementById('api-token') as HTMLInputElement | null;
 const saveConnection = document.getElementById('save-connection') as HTMLButtonElement | null;
 const connectionStatus = document.getElementById('connection-status');
+const connectionTarget = document.getElementById('connection-target');
 let healthRevision = 0;
 
 type HealthResponse = {
     ok?: boolean;
     status?: number;
-    data?: { groq_configured?: boolean; detail?: string };
+    data?: { status?: string; groq_configured?: boolean; detail?: string };
     error?: string;
 };
+type SettingsResponse = { ok?: boolean; baseUrl?: string; hasToken?: boolean; error?: string };
+
+function setTarget(text: string) {
+    if (connectionTarget) connectionTarget.textContent = text;
+}
 
 async function checkServerHealth() {
     const revision = ++healthRevision;
@@ -19,36 +25,62 @@ async function checkServerHealth() {
     el.className = '';
     const send = (path: string, method: string) =>
         chrome.runtime.sendMessage<AssistantMessage, HealthResponse>({ action: 'apiRequest', path, method });
+    const settings = await chrome.runtime.sendMessage<AssistantMessage, SettingsResponse>({ action: 'apiSettings' })
+        .catch(() => null);
+    if (revision !== healthRevision) return;
+    const baseUrl = settings?.baseUrl || 'the configured server';
     try {
         const response = await send('/health', 'GET');
         if (revision !== healthRevision) return;
-        if (!response) throw new Error('Server unavailable');
-        if (response.error) throw new Error(response.error);
-        if (!response.ok) {
-            el.textContent = response.status === 401 ? 'token rejected' : 'offline';
+        if (!response) throw new Error('The extension worker did not answer.');
+        if (response.error) {
+            el.textContent = 'offline';
             el.className = 'offline';
+            setTarget(response.error);
+            return;
+        }
+        if (!response.ok) {
+            const path = (() => { try { return new URL(baseUrl).pathname; } catch { return '/'; } })();
+            const wrongPath = path && path !== '/';
+            el.textContent = wrongPath ? 'offline (URL has a path)'
+                : response.status === 401 ? 'token rejected' : `offline (HTTP ${response.status})`;
+            el.className = 'offline';
+            setTarget(wrongPath
+                ? `Tried ${baseUrl} — use the base URL only, without ${path}.`
+                : `Tried ${baseUrl} — ${response.data?.detail || `HTTP ${response.status}`}`);
+            return;
+        }
+        if (response.data?.status !== 'ok') {
+            el.textContent = 'offline';
+            el.className = 'offline';
+            setTarget(`Tried ${baseUrl} — it answered, but not like the Browser Assistant API.`);
             return;
         }
         // /health is public so hosting platforms can probe it, so a deployed
         // server needs one authenticated request to prove the token works.
-        const stored = await chrome.storage.local.get('assistantApiToken');
-        const token = typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken.trim() : '';
-        if (token) {
+        if (settings?.hasToken) {
             const probe = await send('/history', 'GET');
             if (revision !== healthRevision) return;
             if (probe?.status === 401) {
                 el.textContent = 'token rejected';
                 el.className = 'offline';
+                setTarget(`Tried ${baseUrl} — the access token was refused.`);
                 return;
             }
+            setTarget(`Using ${baseUrl} with an access token.`);
+        } else {
+            setTarget(/^https?:\/\/(localhost|127\.0\.0\.1)/.test(baseUrl)
+                ? `Using ${baseUrl} (local server, no token).`
+                : `Using ${baseUrl} — no access token saved, scans will be rejected.`);
         }
         const data = response.data || {};
         el.textContent = data.groq_configured ? 'online (Groq ✓)' : 'online (no Groq key)';
         el.className = 'online';
-    } catch {
+    } catch (error) {
         if (revision !== healthRevision) return;
         el.textContent = 'offline';
         el.className = 'offline';
+        setTarget(`Tried ${baseUrl} — ${error instanceof Error ? error.message : 'unknown error'}`);
     }
 }
 
@@ -58,8 +90,10 @@ if (serverUrlInput && apiTokenInput && saveConnection) {
         apiTokenInput.value = typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken : '';
     }).catch(() => {});
     saveConnection.addEventListener('click', () => {
-        const url = serverUrlInput.value.trim().replace(/\/+$/, '');
-        const token = apiTokenInput.value.trim();
+        // Paste-friendly: URLs and tokens never contain whitespace, so drop it
+        // rather than letting a wrapped line break the connection.
+        const url = serverUrlInput.value.replace(/\s+/g, '').replace(/\/+$/, '');
+        const token = apiTokenInput.value.replace(/\s+/g, '');
         serverUrlInput.value = url;
         apiTokenInput.value = token;
         if (connectionStatus) connectionStatus.textContent = 'Saving…';

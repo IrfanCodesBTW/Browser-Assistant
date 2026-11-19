@@ -1,3 +1,10 @@
+# 2.9.25
+
+- Explain a failed connection in the popup instead of only saying "offline": the effective server URL, the HTTP status, or the exact error is shown under the Save button.
+- Drop whitespace from a pasted server URL or token, so a wrapped or space-padded paste no longer falls back to `http://127.0.0.1:8000`.
+- Warn when a remote server is configured without an access token, because scans would be rejected with 401.
+- Refuse to call a wrong address "online": the health reply must identify itself as the Browser Assistant API, and a Server URL that includes a path such as `/health` is called out.
+
 # 2.9.23
 
 - Accept a verified answer when the page prints the option label inside the option text ("C) 13"), so scans no longer fail with "The verified answer did not match the displayed options exactly".

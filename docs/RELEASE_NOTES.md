@@ -1,3 +1,10 @@
+# Browser Assistant 2.9.25
+
+- The popup now says why a connection failed: the URL it tried, the HTTP status, or the token rejection.
+- Pasted URLs and tokens lose stray whitespace instead of silently falling back to localhost.
+- A remote server with no token is called out before it produces 401 errors.
+- A wrong address that answers with some other web page is reported as not the Browser Assistant API, and a Server URL with a path is flagged.
+
 # Browser Assistant 2.9.23
 
 - Scans now accept answers on pages that print the option letter inside the option text, such as "C) 13".

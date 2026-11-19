@@ -58,6 +58,7 @@ interface AssistantMessageResponse {
         groq_configured?: boolean;
         vision_question_context?: boolean;
         vision_batching?: boolean;
+        status?: string;
         detail?: string | { message?: string; errors?: string[] };
         message?: string;
     };

@@ -8,7 +8,9 @@ type ApiSettings = { baseUrl: string; token: string };
 
 function normaliseServerUrl(value: unknown): string {
     if (typeof value !== 'string') return DEFAULT_SERVER_URL;
-    const trimmed = value.trim().replace(/\/+$/, '');
+    // A pasted URL never contains whitespace; strip it so a stray space or a
+    // wrapped line cannot silently fall back to localhost.
+    const trimmed = value.replace(/\s+/g, '').replace(/\/+$/, '');
     if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s]*)?$/i.test(trimmed)) return DEFAULT_SERVER_URL;
     try {
         const url = new URL(trimmed);
@@ -24,7 +26,8 @@ async function readApiSettings(): Promise<ApiSettings> {
         const stored = await chrome.storage.local.get(['assistantServerUrl', 'assistantApiToken']);
         return {
             baseUrl: normaliseServerUrl(stored.assistantServerUrl),
-            token: typeof stored.assistantApiToken === 'string' ? stored.assistantApiToken.trim() : '',
+            token: typeof stored.assistantApiToken === 'string'
+                ? stored.assistantApiToken.replace(/\s+/g, '') : '',
         };
     } catch {
         return {baseUrl: DEFAULT_SERVER_URL, token: ''};
@@ -328,7 +331,9 @@ chrome.runtime.onMessage.addListener((request: AssistantMessage, sender, sendRes
         // Keep only an active inference request alive; never run an idle timer.
         const keepAlive = longRequest && typeof chrome.runtime.getPlatformInfo === 'function'
             ? setInterval(()=>chrome.runtime.getPlatformInfo(()=>{ void chrome.runtime.lastError; }),25000) : null;
+        let attempted = 'the configured server';
         void readApiSettings().then(async settings => {
+            attempted = settings.baseUrl;
             const headers: Record<string, string> = { "Content-Type": "application/json" };
             if (settings.token) headers["X-Assistant-Token"] = settings.token;
             const response = await fetch(`${settings.baseUrl}${request.path}`, {
@@ -344,9 +349,17 @@ chrome.runtime.onMessage.addListener((request: AssistantMessage, sender, sendRes
             sendResponse({ ok: response.ok, status: response.status, data });
         })
             .catch(error => sendResponse({ error: error.name === 'TimeoutError'
-                ? 'Assistant server request timed out.'
-                : 'Assistant server is offline. Check the server URL in the extension popup.' }))
+                ? `Request timed out after 8 seconds waiting for ${attempted}.`
+                : `Cannot reach ${attempted}. Check the server URL in the extension popup.` }))
             .finally(()=>{if(keepAlive !== null)clearInterval(keepAlive);});
+        return true;
+    }
+
+    if (request.action === "apiSettings") {
+        if (sender.id !== chrome.runtime.id) { sendResponse({ error: "Blocked API sender" }); return false; }
+        void readApiSettings().then(settings => sendResponse({
+            ok: true, baseUrl: settings.baseUrl, hasToken: Boolean(settings.token),
+        }));
         return true;
     }
 

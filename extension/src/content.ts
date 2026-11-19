@@ -1978,10 +1978,11 @@ function mountJournalCountdown(signal: AbortSignal) {
         let detail = '';
         try {
             const res = await apiRequest('/health', 'GET');
-            online = res.ok;
-            if (!res.ok) {
+            online = res.ok && res.data?.status === 'ok';
+            if (!online) {
                 detail = res.status === 401
                     ? 'Access token rejected. Update it in the extension popup.'
+                    : res.ok ? 'That address answered, but it is not the Browser Assistant API.'
                     : (res.data?.detail as string) || 'Server offline';
             }
             const version = res.data?.version;

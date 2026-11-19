@@ -564,6 +564,13 @@ body.assistant-popup {
 }
 .assistant-popup #save-connection:hover { border-color: var(--ink); }
 .assistant-popup #connection-status { color: var(--muted); font-size: 11px; }
+.assistant-popup .popup-hint {
+    margin: 7px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
 .assistant-popup #journal-countdown { margin: 7px 0 0; font-variant-numeric: tabular-nums; }
 .assistant-popup .shortcut-row {
     display: flex;
