@@ -236,6 +236,24 @@ class LocalApiTests(unittest.TestCase):
         # Without the deployment's hostname declared, the same Host is refused.
         self.assertEqual(self.client.get('/health', headers=headers).status_code, 400)
 
+    def test_cors_preflight_and_extension_origin_reach_the_route(self):
+        origin = 'chrome-extension://' + 'a' * 32
+        preflight = self.client.options('/history', headers={
+            'Origin': origin,
+            'Access-Control-Request-Method': 'GET',
+            'Access-Control-Request-Headers': 'x-assistant-token,content-type',
+        })
+        self.assertEqual(preflight.status_code, 204)
+        self.assertEqual(preflight.headers['access-control-allow-origin'], origin)
+        self.assertIn('x-assistant-token', preflight.headers['access-control-allow-headers'].lower())
+        allowed = self.client.get('/health', headers={'Origin': origin})
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.headers['access-control-allow-origin'], origin)
+        with patch.dict(os.environ, {'ASSISTANT_API_TOKEN': 'sekret'}):
+            refused = self.client.get('/history', headers={'Origin': origin})
+            self.assertEqual(refused.status_code, 401)
+            self.assertEqual(refused.headers['access-control-allow-origin'], origin)
+
     def test_unreadable_journal_syllabus_does_not_disable_other_routes(self):
         missing = self.path.with_name('missing-syllabus.json')
         with patch('journal.SYLLABUS_PATH', missing):

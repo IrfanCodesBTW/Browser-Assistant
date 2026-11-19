@@ -1,3 +1,7 @@
+# Browser Assistant 2.9.26
+
+- The API answers CORS preflight requests and returns the matching headers, so a browser that preflights the access token connects instead of failing with an unexplained network error.
+
 # Browser Assistant 2.9.25
 
 - The popup now says why a connection failed: the URL it tried, the HTTP status, or the token rejection.

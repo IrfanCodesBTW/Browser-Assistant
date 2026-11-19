@@ -1,3 +1,7 @@
+# 2.9.26
+
+- Answer CORS preflights instead of rejecting them with 405. A browser that preflights the access token (for example when the extension's host access is restricted) now reaches the route, and every response carries the matching `Access-Control-Allow-*` headers. Previously the request never left the browser and the popup could only report "Cannot reach".
+
 # 2.9.25
 
 - Explain a failed connection in the popup instead of only saying "offline": the effective server URL, the HTTP status, or the exact error is shown under the Save button.

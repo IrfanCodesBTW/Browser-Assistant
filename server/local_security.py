@@ -4,11 +4,14 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 # Reachable without an access token: the health probe used by hosting platforms
 # and the bundled practice fixture page. Everything else stays private.
 PUBLIC_PATHS = frozenset({'/health', '/practice', '/favicon.ico'})
+
+CORS_METHODS = 'GET, POST, PUT, DELETE, OPTIONS'
+CORS_HEADERS = 'Content-Type, X-Assistant-Token'
 
 
 def redact(value, secrets=()):
@@ -63,9 +66,25 @@ def install_local_guards(app):
             local_origin = parsed.scheme in {'http', 'https'} and parsed.hostname in {'localhost','127.0.0.1','::1'}
             if not extension_origin and not local_origin:
                 return JSONResponse({'detail':'Cross-site access to the local API is not allowed.'}, status_code=403)
+        # A browser can require a CORS preflight for the token header. Answer it
+        # here: without this the request never reaches the route and the client
+        # only sees a network failure.
+        cors = {
+            'Access-Control-Allow-Origin': origin or '*',
+            'Access-Control-Allow-Methods': CORS_METHODS,
+            'Access-Control-Allow-Headers': CORS_HEADERS,
+            'Access-Control-Max-Age': '600',
+        }
+        if request.method == 'OPTIONS':
+            return Response(status_code=204, headers=cors)
         token = os.getenv('ASSISTANT_API_TOKEN', '').strip()
-        if token and request.method != 'OPTIONS' and request.url.path not in PUBLIC_PATHS:
+        if token and request.url.path not in PUBLIC_PATHS:
             provided = request.headers.get('x-assistant-token', '')
             if not hmac.compare_digest(provided, token):
-                return JSONResponse({'detail':'Missing or invalid access token.'}, status_code=401)
-        return await call_next(request)
+                return JSONResponse({'detail':'Missing or invalid access token.'}, status_code=401, headers=cors)
+        response = await call_next(request)
+        for key, value in cors.items():
+            response.headers.setdefault(key, value)
+        if origin:
+            response.headers.setdefault('Vary', 'Origin')
+        return response
