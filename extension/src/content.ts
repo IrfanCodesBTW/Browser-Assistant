@@ -617,6 +617,13 @@ function mountJournalCountdown(signal: AbortSignal) {
         };
         const matchesOption = (option: string, candidate: string) => {
             if (normalize(option) === normalize(candidate)) return true;
+            // Ordinary pages keep the printed label in the option text
+            // ("C) 13", "3. 13", "Option C: 13"), while the model answers with
+            // the bare value. Compare the label-free text as well.
+            const printedLabel = /^\s*(?:option\s+|q(?:uestion)?\s*)?(?:[a-z]|\d{1,2})\s*[:.)-]\s+/i;
+            const bare = (value: string) => value.replace(printedLabel, '').trim();
+            const bareOption = bare(option);
+            if (bareOption && bareOption === bare(candidate)) return true;
             const complexity = complexityKey(option);
             if (complexity && complexity === complexityKey(candidate)) return true;
             const matrix = matrixQuestion && matrixKey(option);
@@ -2473,7 +2480,14 @@ function mountJournalCountdown(signal: AbortSignal) {
             + (ordering ? 'Reorder ALL items. Return the complete permutation as a JSON array of 1-based item numbers.'
                 : question.type === 'short-answer' ? 'Free response: return only the exact value.'
                 : question.selectionType === 'multiple' ? 'Select ALL correct options.' : 'Select one answer.')
-            + '\n' + question.options.map((option,index)=>`${ordering ? index + 1 : String.fromCharCode(65+index)}. ${option.text}`).join('\n');
+            + '\n' + question.options.map((option,index)=>{
+                if (ordering) return `${index + 1}. ${option.text}`;
+                // The page often prints the label inside the option text
+                // ("A) 11"); do not hand the model "A. A) 11".
+                const own = String.fromCharCode(65 + index);
+                const text = option.text.replace(new RegExp(`^\\s*(?:option\\s+)?${own}\\s*[:.)-]\\s+`, 'i'), '');
+                return `${own}. ${text}`;
+            }).join('\n');
         return context;
     }
 

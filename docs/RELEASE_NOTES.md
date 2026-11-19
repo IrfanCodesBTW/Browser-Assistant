@@ -1,3 +1,9 @@
+# Browser Assistant 2.9.23
+
+- Scans now accept answers on pages that print the option letter inside the option text, such as "C) 13".
+- The model receives each option once instead of "A. A) 11".
+- The Render deployment, configurable server URL and access token from 2.9.22 are unchanged.
+
 # Browser Assistant 2.9.22
 
 - The backend can run on Render, so the extension no longer needs a local server: `render.yaml` deploys `server/Dockerfile`, the process binds Render's `$PORT`, and the request guard accepts Render's hostname.

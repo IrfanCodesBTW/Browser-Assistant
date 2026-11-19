@@ -60,6 +60,22 @@ test('numeric answers are values, preserve zero and signs, and are not option nu
     }
 });
 
+test('printed option labels do not hide a verified answer', () => {
+    const src = fs.readFileSync(`${__dirname}/content.js`, 'utf8');
+    const context = vm.createContext({});
+    vm.runInContext(src.slice(src.indexOf('    function answerIndexesFromResult'), src.indexOf('    function updateAutomationUI')), context);
+    const question = { options: ['A) 11', 'B) 12', 'C) 13', 'D) 14'].map((text, index) => ({ text, index })) };
+    for (const [answer, expected] of [
+        ['Option C: 13', [2]],
+        ['13', [2]],
+        ['Option A: 11', [0]],
+        ['C. 13', [2]],
+        ['Option A: 13', []],
+    ]) {
+        assert.deepEqual(Array.from(context.answerIndexesFromResult([{ answer }], question)), expected, answer);
+    }
+});
+
 test('verified matrix options tolerate display notation while preserving signs, order and option labels', () => {
     const source = fs.readFileSync(__dirname + '/content.js', 'utf8');
     const context = vm.createContext({});

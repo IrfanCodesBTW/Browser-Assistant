@@ -1,3 +1,8 @@
+# 2.9.23
+
+- Accept a verified answer when the page prints the option label inside the option text ("C) 13"), so scans no longer fail with "The verified answer did not match the displayed options exactly".
+- Stop passing duplicated option labels to the model ("A. A) 11" is now "A. 11").
+
 # 2.9.22
 
 - Run the backend on Render: `render.yaml` builds `server/Dockerfile`, `PORT` switches the server to a single `0.0.0.0` process, and Render's own hostname is accepted by the request guard.
