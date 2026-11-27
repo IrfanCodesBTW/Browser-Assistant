@@ -1,3 +1,8 @@
+# 2.9.27
+
+- Explain a blocked question illustration instead of leaving "Failed to fetch" in the console. When Chrome withholds the extension's site access, the panel names the image host and the exact setting to change: `chrome://extensions` → Browser Assistant → Details → Site access → "On all sites".
+- Report a chart download that fails after access is granted as "could not be downloaded from <host>" so a real network fault is not mistaken for a permission problem.
+
 # 2.9.26
 
 - Answer CORS preflights instead of rejecting them with 405. A browser that preflights the access token (for example when the extension's host access is restricted) now reaches the route, and every response carries the matching `Access-Control-Allow-*` headers. Previously the request never left the browser and the popup could only report "Cannot reach".

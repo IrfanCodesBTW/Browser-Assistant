@@ -186,8 +186,19 @@ chrome.runtime.onMessage.addListener((request: AssistantMessage, sender, sendRes
             || !url || !['https:','http:'].includes(url.protocol) || url.username || url.password) {
             sendResponse({error:'Question image access is not authorized.'}); return false;
         }
+        const target=url;
         (async()=>{
-            const response=await fetch(url.href,{credentials:'omit',signal:AbortSignal.timeout(10000)});
+            let response: Response;
+            try {
+                response=await fetch(target.href,{credentials:'omit',signal:AbortSignal.timeout(10000)});
+            } catch {
+                // Chrome withholds host access when site access is limited and
+                // reports the blocked request only as "Failed to fetch".
+                const granted=await chrome.permissions.contains({origins:[`${target.origin}/*`]}).catch(()=>true);
+                throw new Error(granted
+                    ? `Question image could not be downloaded from ${target.host}. Check the connection and start the scan again.`
+                    : `Chrome is blocking Browser Assistant from reading images on ${target.host}. Open chrome://extensions, choose Browser Assistant → Details → Site access and select "On all sites", then start the scan again.`);
+            }
             if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Question image download failed.');
             if (Number(response.headers.get('content-length')) > 10000000) throw new Error('Question image is too large.');
             const reader=response.body.getReader(); const parts=[]; let size=0;

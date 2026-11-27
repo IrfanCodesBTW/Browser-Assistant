@@ -1,3 +1,8 @@
+# Browser Assistant 2.9.27
+
+- A blocked question illustration now explains itself: when Chrome withholds the extension's site access, the panel names the image host and the setting to change (`chrome://extensions` → Browser Assistant → Details → Site access → "On all sites") instead of only logging "Failed to fetch".
+- A download failure after access is granted is reported as "could not be downloaded from <host>", so a network fault is no longer confused with a permission problem.
+
 # Browser Assistant 2.9.26
 
 - The API answers CORS preflight requests and returns the matching headers, so a browser that preflights the access token connects instead of failing with an unexplained network error.
