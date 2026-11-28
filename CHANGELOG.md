@@ -1,3 +1,8 @@
+# 2.9.29
+
+- Add **Shift + 3** (⇧3): tick the correct answer for the question on screen without submitting it. The verified option(s) stay selected and no Submit, Next or quiz control is ever clicked. QA Control gains a **"Select answer only"** button, the popup lists the shortcut, and the separate panel window supports Shift + 3 and the mirrored button.
+- Shift + 3 shares the Shift + 4 safety rails: no journal, coding, batch or final-quiz runs, no skipping, and an unconfirmed selection stops with a clear message instead of advancing.
+
 # 2.9.28
 
 - Add **Shift + 4** (⇧₹ key): answer only the question currently on screen. The shortcut ticks the verified option(s) and clicks Submit once, then stops — it never opens the next question, never clicks Next/Proceed, never starts a practice, and never submits the final quiz. QA Control also gains a **"Solve this question"** button, the popup lists the shortcut, and the separate panel window supports Shift + 4 and the mirrored button.

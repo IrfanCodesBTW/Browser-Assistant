@@ -1,3 +1,10 @@
+# Browser Assistant 2.9.29
+
+- New **Shift + 3** shortcut ticks the correct answer for the question currently on screen and stops: the verified option(s) stay selected, and no Submit, Next, Continue or Proceed control is ever clicked.
+- QA Control gains a **Select answer only** button with the same behavior, next to **Solve this question**.
+- The popup lists Shift + 3, and the separate panel window accepts Shift + 3 and the mirrored button.
+- Shift + 3 reuses the Shift + 4 safety rails: journal, coding, batch, start-practice and final-quiz pages are refused with a clear notice.
+
 # Browser Assistant 2.9.28
 
 - New **Shift + 4** shortcut answers only the question currently on screen: it ticks the verified option(s) and clicks Submit once, then stops. It never opens the next question, never clicks Next, Continue, Proceed or Start Practice, and never submits the final quiz.

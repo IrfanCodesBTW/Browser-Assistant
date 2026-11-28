@@ -286,7 +286,7 @@ function mountJournalCountdown(signal: AbortSignal) {
     const automationPolicy = window.BrowserAssistantAutomationPolicy;
     const automation: AssistantAutomationState = {
         state: 'IDLE', running: false, paused: false, runId: 0,
-        processed: new Set(), completed: 0, error: '', currentSignature: '', oneShot: false,
+        processed: new Set(), completed: 0, error: '', currentSignature: '', oneShot: false, selectOnly: false,
     };
     const directRunKey = 'browserAssistantDirectRun';
     let directRun: {
@@ -296,6 +296,10 @@ function mountJournalCountdown(signal: AbortSignal) {
     let directRunStarting = false;
     let noticeTimer: number;
     let automationNotice = '';
+    // Shift+3 finishes with the answer ticked but unsubmitted; this custom
+    // message replaces the generic "Automation completed." for that run.
+    const SELECT_ONLY_NOTICE = 'Answer selected. Shift+3 did not click Submit.';
+    let oneShotRunNotice: string | null = null;
     try {
         const saved = JSON.parse(sessionStorage.getItem(directRunKey) || 'null');
         if (saved?.status === 'Running' && new URL(saved.url).origin === location.origin
@@ -351,6 +355,10 @@ function mountJournalCountdown(signal: AbortSignal) {
         }
         if (request.operation === 'single') {
             startSingleQuestionAutomation();
+            return {ok: true};
+        }
+        if (request.operation === 'selectOnly') {
+            startSelectAnswerAutomation();
             return {ok: true};
         }
         if (request.operation === 'journal') {
@@ -663,6 +671,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         const pause = document.getElementById('assistant-auto-pause-btn') as HTMLButtonElement;
         const stop = document.getElementById('assistant-auto-stop-btn') as HTMLButtonElement;
         const single = document.getElementById('assistant-single-solve-btn') as HTMLButtonElement;
+        const selectOnly = document.getElementById('assistant-select-answer-btn') as HTMLButtonElement;
         const backend = document.getElementById('assistant-backend-build');
         if (backend) {
             backend.hidden = !backendVersion || backendVersion === extensionVersion;
@@ -683,6 +692,7 @@ function mountJournalCountdown(signal: AbortSignal) {
             if (pause) {pause.disabled = !current.running || current.submitting; pause.textContent = current.paused ? 'Resume' : 'Pause';}
             if (stop) stop.disabled = !current.running;
             if (single) single.disabled = true;
+            if (selectOnly) selectOnly.disabled = true;
             const diagnostic = document.getElementById('assistant-export-question-btn');
             if (diagnostic) diagnostic.hidden = true;
             return;
@@ -723,6 +733,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         if (pause) { pause.disabled = !automation.running; pause.textContent = automation.paused ? 'Resume' : 'Pause'; }
         if (stop) stop.disabled = !automation.running;
         if (single) single.disabled = !authorized || automation.running || !readableQuestion;
+        if (selectOnly) selectOnly.disabled = !authorized || automation.running || !readableQuestion;
     }
 
     function pauseOrResumeAutomation() {
@@ -742,9 +753,17 @@ function mountJournalCountdown(signal: AbortSignal) {
         automation.paused = false;
         automation.pendingNavigation = false;
         automation.oneShot = false;
+        automation.selectOnly = false;
         automation.state = reason;
         if (reason === 'REVIEW_NEEDED') automation.error = 'Review deferred questions on the portal.';
         updateAutomationUI();
+    }
+
+    /** Shift+3: the verified selection is the deliverable; nothing is submitted. */
+    function stopAfterSelectOnly() {
+        automation.state = 'ANSWER_READY';
+        updateAutomationUI();
+        stopAutomation('COMPLETED');
     }
 
     async function waitWhilePaused(runId) {
@@ -1530,7 +1549,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         return transition === 'next';
     }
 
-    async function startPracticeAutomation(options: {oneShot?: boolean} = {}) {
+    async function startPracticeAutomation(options: {oneShot?: boolean; selectOnly?: boolean} = {}) {
         const oneShot = Boolean(options.oneShot);
         if (window.BrowserAssistantJournal?.matches()) {
             await window.BrowserAssistantJournal.start(); updateAutomationUI(); return;
@@ -1556,6 +1575,7 @@ function mountJournalCountdown(signal: AbortSignal) {
             return;
         }
         automation.oneShot = oneShot;
+        automation.selectOnly = Boolean(options.selectOnly) && oneShot;
         // The one-question shortcut never opens practices, editors, or batch
         // lists: it answers the question already shown on this screen.
         if (oneShot) {
@@ -1720,8 +1740,15 @@ function mountJournalCountdown(signal: AbortSignal) {
             if (question.compoundQuestions) {
                 try {
                     const ready = await solveCompoundQuestion(question, runId, currentAdapter);
-                    if (ready?.button && automation.running && automation.runId === runId
-                        && await submitPracticeAnswer(question, ready.button, runId, currentAdapter)) continue;
+                    if (ready?.button && automation.running && automation.runId === runId) {
+                        if (automation.oneShot && automation.selectOnly) {
+                            // Every visible linked answer is filled; Shift+3
+                            // leaves the shared Submit button untouched.
+                            stopAfterSelectOnly();
+                            break;
+                        }
+                        if (await submitPracticeAnswer(question, ready.button, runId, currentAdapter)) continue;
+                    }
                 } catch (error) {
                     if (automation.running && automation.runId === runId) {
                         automation.error = error.message || 'Linked questions could not be completed.';
@@ -1891,6 +1918,12 @@ function mountJournalCountdown(signal: AbortSignal) {
             }
             if (!shortAnswer && !ordering && current.selectionType === 'multiple' && current.options.some(option => Boolean(option.isSelected?.() || option.input?.checked) !== answerIndexes.includes(option.index))) {
                 automation.error = 'Multiple-answer selection could not be verified.'; stopAutomation('PAUSED'); break;
+            }
+            if (automation.oneShot && automation.selectOnly) {
+                // Shift+3 stops here: the verified answer is ticked and stays
+                // selected, but no Submit, Next or quiz control is ever clicked.
+                stopAfterSelectOnly();
+                break;
             }
             let ready;
             try { ready = await waitForQuestionSubmit(question, runId, currentAdapter, answerIndexes, answerText); }
@@ -2260,6 +2293,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         directRun.ended_at = new Date().toISOString();
         saveDirectRun();
         directRun = null;
+        oneShotRunNotice = null;
     }
 
     function updateDirectRun() {
@@ -2276,7 +2310,9 @@ function mountJournalCountdown(signal: AbortSignal) {
         }
         const status = current.state === 'COMPLETED' ? 'Completed' : current.state === 'STOPPED' ? 'Stopped' : 'Failed';
         if (status === 'Failed' && directRun.failed === 0) directRun.failed = 1;
-        showAutomationNotice(status === 'Failed' ? (journal?.message || automation.error || 'Automation could not continue.') : 'Automation ' + status.toLowerCase() + '.');
+        showAutomationNotice(status === 'Failed' ? (journal?.message || automation.error || 'Automation could not continue.')
+            : oneShotRunNotice && status === 'Completed' ? oneShotRunNotice
+            : 'Automation ' + status.toLowerCase() + '.');
         finishDirectRun(status);
     }
 
@@ -2340,37 +2376,56 @@ function mountJournalCountdown(signal: AbortSignal) {
             && (e.code === 'Digit4' || e.key === '₹');
     }
 
-    function handleSingleQuestionShortcut(e: KeyboardEvent, isTyping = false) {
-        if (!isSingleQuestionShortcut(e)) return false;
-        // Radio and checkbox focus is normal after an option click; Shift+4
-        // must still work there. Real text targets keep typing their `$`/`₹`.
+    // ⇧3 selects the correct answer without submitting it.
+    function isSelectAnswerShortcut(e: KeyboardEvent) {
+        return !e.repeat && !e.isComposing && !e.defaultPrevented
+            && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
+            && e.code === 'Digit3';
+    }
+
+    // Radio and checkbox focus is normal after an option click; Shift+4 and
+    // Shift+3 must still work there. Real text targets keep typing their
+    // `$`/`₹`/`#`.
+    function typingBlocksSingleQuestion(isTyping: boolean) {
+        if (!isTyping) return false;
         const active = document.activeElement as HTMLElement | null;
-        const optionFocus = active instanceof HTMLInputElement
-            && (active.type === 'radio' || active.type === 'checkbox');
-        if (isTyping && !optionFocus) return false;
+        return !(active instanceof HTMLInputElement
+            && (active.type === 'radio' || active.type === 'checkbox'));
+    }
+
+    function handleSingleQuestionShortcut(e: KeyboardEvent, isTyping = false) {
+        if (!isSingleQuestionShortcut(e) || typingBlocksSingleQuestion(isTyping)) return false;
         e.preventDefault();
         e.stopPropagation();
         startSingleQuestionAutomation();
         return true;
     }
 
-    /** Shift+4: solve and submit the question on screen, then stop. */
-    function startSingleQuestionAutomation() {
-        if (directRunStarting) return;
+    function handleSelectAnswerShortcut(e: KeyboardEvent, isTyping = false) {
+        if (!isSelectAnswerShortcut(e) || typingBlocksSingleQuestion(isTyping)) return false;
+        e.preventDefault();
+        e.stopPropagation();
+        startSelectAnswerAutomation();
+        return true;
+    }
+
+    /** Shared guards for the Shift+4 and Shift+3 runs; shows the reason when null. */
+    function singleQuestionRunTarget() {
+        if (directRunStarting) return null;
         const journal = window.BrowserAssistantJournal;
         if (automation.running) {
             showAutomationNotice('Automation is already running. Pause or stop it before solving a single question.');
-            return;
+            return null;
         }
-        if (directRun) return; // An unfinished recorded run exists; Alt+A owns it.
+        if (directRun) return null; // An unfinished recorded run exists; Alt+A owns it.
         if (journal?.matches()) {
             showAutomationNotice('Journal pages use Alt+A; Shift+4 answers option questions only.');
-            return;
+            return null;
         }
         const coding = window.BrowserAssistantCoding;
         if (coding?.getQuestion(document) || coding?.getOnlineIdeQuestion?.(document, location)) {
             showAutomationNotice('Shift+4 answers option questions only; coding problems use Alt+A.');
-            return;
+            return null;
         }
         const context = getAutomationContext();
         const adapter = getAutomationAdapter(context);
@@ -2379,26 +2434,43 @@ function mountJournalCountdown(signal: AbortSignal) {
             || !automationPolicy.canExecute('validate', context)
             || !automationPolicy.canExecute('submit', context)) {
             showAutomationNotice('This page is not available for automation.');
-            return;
+            return null;
         }
         const question = getAuthorizedQuestion(context);
         if (!question) {
             showAutomationNotice('No question is visible on this screen.');
-            return;
+            return null;
         }
+        return question;
+    }
+
+    function beginSingleQuestionRun(options: {oneShot?: boolean; selectOnly?: boolean}) {
         const type = /quiz/i.test(location.pathname) ? 'Quiz' : 'MCQ';
         directRun = {id: crypto.randomUUID(), type, url: location.origin + location.pathname,
             started_at: new Date().toISOString(), ended_at: null, total: 1, completed: 0, failed: 0,
             status: 'Running', revision: 0};
+        oneShotRunNotice = options.selectOnly ? SELECT_ONLY_NOTICE : null;
         directRunStarting = true;
         saveDirectRun();
-        const started = startPracticeAutomation({oneShot: true});
+        const started = startPracticeAutomation(options);
         directRunStarting = false;
         updateDirectRun();
         void started.catch(error => {
             automation.error = error.message || 'The single-question run could not start.';
             stopAutomation('ERROR');
         });
+    }
+
+    /** Shift+4: solve and submit the question on screen, then stop. */
+    function startSingleQuestionAutomation() {
+        if (!singleQuestionRunTarget()) return;
+        beginSingleQuestionRun({oneShot: true});
+    }
+
+    /** Shift+3: tick the correct answer and leave Submit untouched. */
+    function startSelectAnswerAutomation() {
+        if (!singleQuestionRunTarget()) return;
+        beginSingleQuestionRun({oneShot: true, selectOnly: true});
     }
 
     // ⌃⇧ chords: Control + Shift. Control never rewrites the typed character,
@@ -2474,6 +2546,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         const shortcutTyping = isTyping
             || Boolean((active as Element | null)?.closest?.(editorSelector))
             || e.composedPath().some(node => node instanceof Element && node.matches(editorSelector));
+        if (handleSelectAnswerShortcut(e, shortcutTyping)) return;
         if (handleSingleQuestionShortcut(e, shortcutTyping)) return;
         if (handleAutomationShortcut(e, shortcutTyping)) return;
         if (handlePanelShortcut(e)) return;
@@ -2959,9 +3032,10 @@ function mountJournalCountdown(signal: AbortSignal) {
                     <button class="assistant-auto-btn stop" id="assistant-auto-stop-btn" disabled>■ Stop</button>
                 </div>
                 <div class="assistant-automation-actions assistant-qa-actions">
-                    <button class="assistant-auto-btn" id="assistant-single-solve-btn" aria-keyshortcuts="Shift+4" title="Answer only the question on this screen (Shift + 4)">✓ Solve this question</button>
+                    <button class="assistant-auto-btn" id="assistant-single-solve-btn" aria-keyshortcuts="Shift+4" title="Answer only the question on this screen and submit it (Shift + 4)">✓ Solve this question</button>
+                    <button class="assistant-auto-btn" id="assistant-select-answer-btn" aria-keyshortcuts="Shift+3" title="Select the correct answer without submitting (Shift + 3)">✓ Select answer only</button>
                 </div>
-                <p class="assistant-automation-status">Alt + A: Start / Pause / Resume · Shift + 4: answer only this screen</p>
+                <p class="assistant-automation-status">Alt + A: Start / Pause / Resume · Shift + 4: answer and submit · Shift + 3: select without submitting</p>
                 <button class="assistant-auto-btn" id="assistant-export-question-btn">Export question details</button>
             </section>
         `;
@@ -3066,6 +3140,7 @@ function mountJournalCountdown(signal: AbortSignal) {
             document.getElementById('assistant-vision-btn')?.addEventListener('click', () => { void visionScan(); });
             document.getElementById('assistant-auto-start-btn')?.addEventListener('click', () => void startPracticeAutomation());
             document.getElementById('assistant-single-solve-btn')?.addEventListener('click', startSingleQuestionAutomation);
+            document.getElementById('assistant-select-answer-btn')?.addEventListener('click', startSelectAnswerAutomation);
             document.getElementById('assistant-export-question-btn')?.addEventListener('click', exportQuestionDiagnostic);
             document.getElementById('assistant-auto-pause-btn')?.addEventListener('click', pauseOrResumeAutomation);
             document.getElementById('assistant-auto-stop-btn')?.addEventListener('click', () => stopAutomation());

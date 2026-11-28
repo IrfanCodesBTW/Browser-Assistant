@@ -12,6 +12,8 @@ function harness(activeElementFactory){
     const activeElement=activeElementFactory ? activeElementFactory(Input) : null;
     const ctx=vm.createContext({automation,
         directRun:null,directRunStarting:false,
+        SELECT_ONLY_NOTICE:'Answer selected. Shift+3 did not click Submit.',
+        oneShotRunNotice:null,
         root:{style:{}},window:{},lifecycle:{signal:{}},performance,
         panelToken:'',isCollapsed:false,isMinimalMode:false,Element:class{},
         openPanel(){},closePanel(){},visionScan(){},render(){},
@@ -36,14 +38,41 @@ function harness(activeElementFactory){
             composedPath:()=>[],preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;},...overrides};
         listener(e);return e;
     };
-    return {ctx,automation,key,calls};
+    return {ctx,automation,key,calls,resume:()=>{ctx.directRun=null;}};
 }
 
 test('Shift+4 starts one one-question run and swallows the key',()=>{
     const h=harness();const e=h.key();
     assert.equal(h.calls.singles,1);assert.equal(e.prevented,true);assert.equal(e.stopped,true);
     assert.equal(h.calls.startedWith.oneShot,true);
+    assert.equal(h.calls.startedWith.selectOnly,undefined);
     assert.equal(h.ctx.directRun.type,'MCQ');assert.equal(h.ctx.directRun.total,1);
+});
+
+test('Shift+3 starts a select-only run: oneShot with selectOnly and total 1',()=>{
+    const h=harness();const e=h.key({key:'#',code:'Digit3'});
+    assert.equal(h.calls.singles,1);assert.equal(e.prevented,true);assert.equal(e.stopped,true);
+    assert.equal(h.calls.startedWith.oneShot,true);
+    assert.equal(h.calls.startedWith.selectOnly,true);
+    assert.equal(h.ctx.directRun.type,'MCQ');assert.equal(h.ctx.directRun.total,1);
+});
+
+test('Shift+3 and Shift+4 trigger different runs and never each other',()=>{
+    const h=harness();
+    h.key({key:'#',code:'Digit3'});
+    assert.equal(h.calls.startedWith.selectOnly,true);
+    h.resume();
+    h.key();
+    assert.equal(h.calls.startedWith.selectOnly,undefined);
+    assert.equal(h.calls.singles,2);
+});
+
+test('a second single-question key while a recorded run exists does nothing',()=>{
+    const h=harness();
+    h.key();
+    const started=h.calls.singles;
+    h.key({key:'#',code:'Digit3'});
+    assert.equal(h.calls.singles,started,'the recorded run is still open');
 });
 
 test('a key that types the rupee glyph with Shift also triggers the run',()=>{

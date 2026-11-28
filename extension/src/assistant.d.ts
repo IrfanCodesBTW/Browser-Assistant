@@ -102,6 +102,8 @@ interface AssistantAutomationState {
     targetId?: string;
     /** True only for the Shift+4 one-question run: it stops after the current question. */
     oneShot?: boolean;
+    /** Shift+3: the selection itself is the deliverable; Submit is never clicked. */
+    selectOnly?: boolean;
     batch?: AssistantBatch;
     pendingNavigation?: boolean;
     codingQuestionText?: string;
