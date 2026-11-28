@@ -37,22 +37,16 @@ jobs:
           AUTH="Authorization: Bearer $RENDER_API_KEY"
           SERVICE_ID="${RENDER_SERVICE_ID:-srv-dbv9tok9v7es7394ouh0}"
           COMMIT="$GITHUB_SHA"
-          echo "browser-assistant-api ($SERVICE_ID) · commit ${COMMIT:0:7}"
+          echo "browser-assistant-api ($SERVICE_ID) commit ${COMMIT:0:7}"
           deploys() { curl -sf --max-time 30 -H "$AUTH" "$API/services/$SERVICE_ID/deploys?limit=10"; }
-          has_deploy() { echo "$1" | python3 -c "
-import json,sys
-deploys=json.load(sys.stdin)
-sys.exit(0 if any(d['deploy'].get('commit',{}).get('id','')==sys.argv[1] for d in deploys) else 1)" "$COMMIT"; }
-          is_live() { echo "$1" | python3 -c "
-import json,sys
-deploys=json.load(sys.stdin)
-sys.exit(0 if any(d['deploy'].get('commit',{}).get('id','')==sys.argv[1] and d['deploy'].get('status')=='live' for d in deploys) else 1)" "$COMMIT"; }
+          has_commit() { echo "$1" | python3 -c 'import json,sys; ds=json.load(sys.stdin); commit=sys.argv[1]; sys.exit(0 if any(d["deploy"].get("commit",{}).get("id","")==commit for d in ds) else 1)' "$COMMIT"; }
+          commit_is_live() { echo "$1" | python3 -c 'import json,sys; ds=json.load(sys.stdin); commit=sys.argv[1]; sys.exit(0 if any(d["deploy"].get("commit",{}).get("id","")==commit and d["deploy"].get("status")=="live" for d in ds) else 1)' "$COMMIT"; }
 
           # 1. autoDeploy usually registers the commit within seconds. Allow two
           # minutes before assuming the webhook was missed.
           registered=0
           for attempt in 1 2 3 4; do
-            if deploys=$(deploys) && has_deploy "$deploys"; then registered=1; break; fi
+            if deploys=$(deploys) && has_commit "$deploys"; then registered=1; break; fi
             sleep 30
           done
           if [ "$registered" != 1 ]; then
@@ -63,7 +57,7 @@ sys.exit(0 if any(d['deploy'].get('commit',{}).get('id','')==sys.argv[1] and d['
           # 2. Wait for that commit to go live (free-plan builds can take a few minutes).
           live=0
           for attempt in $(seq 1 18); do
-            if deploys=$(deploys) && is_live "$deploys"; then live=1; break; fi
+            if deploys=$(deploys) && commit_is_live "$deploys"; then live=1; break; fi
             sleep 30
           done
           if [ "$live" != 1 ]; then
@@ -78,7 +72,7 @@ sys.exit(0 if any(d['deploy'].get('commit',{}).get('id','')==sys.argv[1] and d['
           for attempt in 1 2 3 4 5; do
             reported=$(curl -sf --max-time 30 "$SERVICE_URL/health" | python3 -c "import json,sys;print(json.load(sys.stdin).get('version',''))" || true)
             if [ "$reported" = "$expected" ]; then
-              echo "/health reports $reported — deployment verified."
+              echo "/health reports $reported - deployment verified."
               exit 0
             fi
             sleep 20
