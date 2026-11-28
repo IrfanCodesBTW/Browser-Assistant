@@ -55,7 +55,11 @@ backend and complete-source archives plus SHA-256 files in `dist/v<version>/`.
 The source archive includes regression tests. Set the same version in `package.json`,
 `package-lock.json`, `extension/manifest.json`, and `server/main.py`. Use
 `npm version <version> --no-git-tag-version` to update both npm metadata files.
-After merging the release commit to `main`, push its `v<version>` tag. The release
+`main` is a protected branch: every change — code, docs, or release — goes through a
+pull request from a feature branch, and the required status checks (extension, Python
+and Docker suites) must pass before the merge. Admins follow the same rule. Release
+and deploy commits therefore land on `main` only by merging their pull request; then
+push the release's `v<version>` tag. The release
 workflow runs the checks, uploads the ZIPs to GitHub Releases, and publishes the
 same version as `browser-assistant` on npm and `@jaswanthcodehub/browser-assistant`
 on GitHub Packages. `npm pack --dry-run` lists the files in the npm package.
