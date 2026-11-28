@@ -1,3 +1,8 @@
+# 2.9.28
+
+- Add **Shift + 4** (⇧₹ key): answer only the question currently on screen. The shortcut ticks the verified option(s) and clicks Submit once, then stops — it never opens the next question, never clicks Next/Proceed, never starts a practice, and never submits the final quiz. QA Control also gains a **"Solve this question"** button, the popup lists the shortcut, and the separate panel window supports Shift + 4 and the mirrored button.
+- The one-question run reports an unconfirmed submission instead of advancing, and leaves an already-submitted question's Next control untouched.
+
 # 2.9.27
 
 - Explain a blocked question illustration instead of leaving "Failed to fetch" in the console. When Chrome withholds the extension's site access, the panel names the image host and the exact setting to change: `chrome://extensions` → Browser Assistant → Details → Site access → "On all sites".

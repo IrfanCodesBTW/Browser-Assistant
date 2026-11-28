@@ -1,3 +1,10 @@
+# Browser Assistant 2.9.28
+
+- New **Shift + 4** shortcut answers only the question currently on screen: it ticks the verified option(s) and clicks Submit once, then stops. It never opens the next question, never clicks Next, Continue, Proceed or Start Practice, and never submits the final quiz.
+- QA Control gains a **Solve this question** button with the same behavior, plus the shortcut hint next to the Alt + A hint.
+- The popup lists Shift + 4 under keyboard shortcuts, and the separate panel window accepts Shift + 4 and the mirrored button.
+- The one-question run reports an unconfirmed submission instead of advancing and leaves an already-submitted question's Next control untouched.
+
 # Browser Assistant 2.9.27
 
 - A blocked question illustration now explains itself: when Chrome withholds the extension's site access, the panel names the image host and the setting to change (`chrome://extensions` → Browser Assistant → Details → Site access → "On all sites") instead of only logging "Failed to fetch".

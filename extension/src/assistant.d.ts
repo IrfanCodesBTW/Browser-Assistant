@@ -100,6 +100,8 @@ interface AssistantAutomationState {
     error: string;
     currentSignature: string;
     targetId?: string;
+    /** True only for the Shift+4 one-question run: it stops after the current question. */
+    oneShot?: boolean;
     batch?: AssistantBatch;
     pendingNavigation?: boolean;
     codingQuestionText?: string;

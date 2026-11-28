@@ -286,7 +286,7 @@ function mountJournalCountdown(signal: AbortSignal) {
     const automationPolicy = window.BrowserAssistantAutomationPolicy;
     const automation: AssistantAutomationState = {
         state: 'IDLE', running: false, paused: false, runId: 0,
-        processed: new Set(), completed: 0, error: '', currentSignature: '',
+        processed: new Set(), completed: 0, error: '', currentSignature: '', oneShot: false,
     };
     const directRunKey = 'browserAssistantDirectRun';
     let directRun: {
@@ -347,6 +347,10 @@ function mountJournalCountdown(signal: AbortSignal) {
         if (request.operation === 'vision') {void visionScan(); return {ok: true};}
         if (request.operation === 'automation') {
             toggleDirectAutomation();
+            return {ok: true};
+        }
+        if (request.operation === 'single') {
+            startSingleQuestionAutomation();
             return {ok: true};
         }
         if (request.operation === 'journal') {
@@ -658,6 +662,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         const start = document.getElementById('assistant-auto-start-btn') as HTMLButtonElement;
         const pause = document.getElementById('assistant-auto-pause-btn') as HTMLButtonElement;
         const stop = document.getElementById('assistant-auto-stop-btn') as HTMLButtonElement;
+        const single = document.getElementById('assistant-single-solve-btn') as HTMLButtonElement;
         const backend = document.getElementById('assistant-backend-build');
         if (backend) {
             backend.hidden = !backendVersion || backendVersion === extensionVersion;
@@ -677,6 +682,7 @@ function mountJournalCountdown(signal: AbortSignal) {
             if (start) {start.disabled = current.running; start.textContent = '▶ Start journal automation';}
             if (pause) {pause.disabled = !current.running || current.submitting; pause.textContent = current.paused ? 'Resume' : 'Pause';}
             if (stop) stop.disabled = !current.running;
+            if (single) single.disabled = true;
             const diagnostic = document.getElementById('assistant-export-question-btn');
             if (diagnostic) diagnostic.hidden = true;
             return;
@@ -686,8 +692,9 @@ function mountJournalCountdown(signal: AbortSignal) {
         if (diagnostic) diagnostic.hidden = false;
         const context = getAutomationContext();
         const authorized = context.mode === 'FULL';
+        const readableQuestion = authorized ? getAuthorizedQuestion(context) : null;
         const currentQuestion = automation.batch?.title || (automation.running && automation.codingQuestionText)
-            || (authorized ? getAuthorizedQuestion(context)?.text : '');
+            || readableQuestion?.text || '';
         const pageName = authorized ? context.target.id : window.location.hostname;
         const deferred = automation.deferredQuestions?.size ?? 0;
         if (status) {
@@ -715,6 +722,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         if (start) start.disabled = !authorized || automation.running;
         if (pause) { pause.disabled = !automation.running; pause.textContent = automation.paused ? 'Resume' : 'Pause'; }
         if (stop) stop.disabled = !automation.running;
+        if (single) single.disabled = !authorized || automation.running || !readableQuestion;
     }
 
     function pauseOrResumeAutomation() {
@@ -733,6 +741,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         automation.running = false;
         automation.paused = false;
         automation.pendingNavigation = false;
+        automation.oneShot = false;
         automation.state = reason;
         if (reason === 'REVIEW_NEEDED') automation.error = 'Review deferred questions on the portal.';
         updateAutomationUI();
@@ -1464,6 +1473,29 @@ function mountJournalCountdown(signal: AbortSignal) {
     }
 
     async function submitPracticeAnswer(question, button, runId, adapter) {
+        if (automation.oneShot) {
+            const oneShotRun = automation.runId;
+            automation.state = 'SUBMITTING'; updateAutomationUI();
+            automation.processed.add(question.signature);
+            button.click();
+            automation.state = 'WAITING_FOR_SUBMIT_CONFIRMATION'; updateAutomationUI();
+            const transition = await waitForAdvanceOrTransition(question.signature, runId, adapter);
+            if (!automation.running || automation.runId !== oneShotRun) return false;
+            // The one-question run confirms the submission but never advances:
+            // no Next, no Continue, no Proceed, and no further questions.
+            const confirmed = transition === 'next' || transition === 'complete'
+                || Boolean(transition && (transition.advance || transition.proceed));
+            if (confirmed) {
+                automation.completed = 1;
+                stopAutomation('COMPLETED');
+            } else {
+                const blockedReason = transition && typeof transition === 'object' ? transition.blocked : null;
+                automation.error = blockedReason
+                    || 'Submit was clicked, but the portal did not confirm the submission within 15 seconds. Check this question on the page.';
+                stopAutomation('PAUSED');
+            }
+            return false;
+        }
         automation.state = 'SUBMITTING'; updateAutomationUI();
         automation.processed.add(question.signature);
         button.click();
@@ -1498,7 +1530,8 @@ function mountJournalCountdown(signal: AbortSignal) {
         return transition === 'next';
     }
 
-    async function startPracticeAutomation() {
+    async function startPracticeAutomation(options: {oneShot?: boolean} = {}) {
+        const oneShot = Boolean(options.oneShot);
         if (window.BrowserAssistantJournal?.matches()) {
             await window.BrowserAssistantJournal.start(); updateAutomationUI(); return;
         }
@@ -1521,6 +1554,17 @@ function mountJournalCountdown(signal: AbortSignal) {
             automation.error = 'This origin or page is not authorized.';
             updateAutomationUI();
             return;
+        }
+        automation.oneShot = oneShot;
+        // The one-question shortcut never opens practices, editors, or batch
+        // lists: it answers the question already shown on this screen.
+        if (oneShot) {
+            if (!getAuthorizedQuestion(initialContext)
+                || (initialContext.target.id === 'ccbp-learning-practice' && adapter.isWaitingForInstructor?.(document))) {
+                automation.error = 'Open the question you want to answer before using Shift+4.';
+                stopAutomation('PAUSED');
+                return;
+            }
         }
         const onlineIde = window.BrowserAssistantCoding?.getOnlineIdeQuestion?.(document, location);
         if (onlineIde && automationPolicy.canExecute('navigate', initialContext)) {
@@ -1576,6 +1620,11 @@ function mountJournalCountdown(signal: AbortSignal) {
             }
             const finalSubmit = currentAdapter.getFinalQuizSubmit?.(document);
             if (finalSubmit && getAuthorizedQuestion(context)?.compoundSubmit !== finalSubmit) {
+                if (automation.oneShot) {
+                    automation.error = 'The quiz is complete on this screen; Shift+4 never clicks the final Submit quiz. Review it on the portal.';
+                    stopAutomation('PAUSED');
+                    break;
+                }
                 const submitted = await submitCompletedQuiz(finalSubmit, currentAdapter, runId);
                 if (!automation.running || automation.runId !== runId) break;
                 if (!submitted) automation.error = 'Final Submit was clicked; the portal did not show a submission confirmation. Check its status.';
@@ -1589,6 +1638,13 @@ function mountJournalCountdown(signal: AbortSignal) {
             }
             const submittedAdvance = currentAdapter.getSubmittedAdvance?.(document);
             if (submittedAdvance) {
+                if (automation.oneShot) {
+                    // The visible question is already submitted. The one-question
+                    // run must not click its Next control.
+                    automation.error = 'This question is already submitted. Shift+4 left its Next control untouched.';
+                    stopAutomation('COMPLETED');
+                    break;
+                }
                 if (!automationPolicy.canExecute('click', context)) {
                     automation.error = 'Target policy does not permit Next.'; stopAutomation('UNAUTHORIZED'); break;
                 }
@@ -1641,9 +1697,21 @@ function mountJournalCountdown(signal: AbortSignal) {
                 automation.error = questionDetectionError();
                 stopAutomation('PAUSED'); break;
             }
-            if (question.type === 'code') { await runCodingAutomation(question, runId); break; }
+            if (question.type === 'code') {
+                if (automation.oneShot) {
+                    automation.error = 'Shift+4 answers option questions only; coding problems use Alt+A.';
+                    stopAutomation('PAUSED');
+                    break;
+                }
+                await runCodingAutomation(question, runId); break;
+            }
             if (automation.deferredQuestions.has(question.signature)) {
                 automation.currentSignature = question.signature;
+                if (automation.oneShot) {
+                    automation.error = 'Shift+4 reviews no deferred questions. Use Alt+A on this page.';
+                    stopAutomation('PAUSED');
+                    break;
+                }
                 if (await continueAfterUnverifiedQuestion(question, runId, 'This question was deferred earlier.', false)) continue;
                 break;
             }
@@ -1715,6 +1783,12 @@ function mountJournalCountdown(signal: AbortSignal) {
             } catch (error) {
                 if (!automation.running || automation.runId !== runId) break;
                 automation.error = error.message || 'Local AI server unavailable.';
+                if (automation.oneShot) {
+                    // The one-question run must not skip or defer anything.
+                    if (!['answer_unconfirmed', 'vision_unconfirmed'].includes(error.code)) stopAutomation('ERROR');
+                    else stopAutomation('PAUSED');
+                    break;
+                }
                 if (['answer_unconfirmed', 'vision_unconfirmed'].includes(error.code)) {
                     if (await continueAfterUnverifiedQuestion(question, runId, automation.error)) continue;
                 } else stopAutomation('ERROR');
@@ -1765,7 +1839,7 @@ function mountJournalCountdown(signal: AbortSignal) {
             // transient code-block markup.
             if (!answerIndexes.length || !current || !hasSameQuestionOptions(question, current)) {
                 automation.error = !answerIndexes.length ? 'The verified answer did not match the displayed options exactly.' : !current ? 'Question controls disappeared while solving.' : 'Question text or options changed while solving. Please retry.';
-                if (!answerIndexes.length && current?.signature === question.signature && hasSameQuestionOptions(question, current)) {
+                if (!automation.oneShot && !answerIndexes.length && current?.signature === question.signature && hasSameQuestionOptions(question, current)) {
                     if (await continueAfterUnverifiedQuestion(question, runId, automation.error)) continue;
                     break;
                 }
@@ -1806,7 +1880,15 @@ function mountJournalCountdown(signal: AbortSignal) {
                 if (current.submitted) break;
             }
             if (!automation.running) break;
-            if (current.submitted || currentAdapter.getSubmittedAdvance?.(document)) continue;
+            if (current.submitted || currentAdapter.getSubmittedAdvance?.(document)) {
+                if (automation.oneShot) {
+                    // Selecting already submitted this question on the portal.
+                    automation.completed = 1;
+                    stopAutomation('COMPLETED');
+                    break;
+                }
+                continue;
+            }
             if (!shortAnswer && !ordering && current.selectionType === 'multiple' && current.options.some(option => Boolean(option.isSelected?.() || option.input?.checked) !== answerIndexes.includes(option.index))) {
                 automation.error = 'Multiple-answer selection could not be verified.'; stopAutomation('PAUSED'); break;
             }
@@ -1814,7 +1896,14 @@ function mountJournalCountdown(signal: AbortSignal) {
             try { ready = await waitForQuestionSubmit(question, runId, currentAdapter, answerIndexes, answerText); }
             catch (error) { automation.error = error.message; stopAutomation('PAUSED'); break; }
             if (!ready || !automation.running || automation.runId !== runId) break;
-            if (ready.submitted) continue;
+            if (ready.submitted) {
+                if (automation.oneShot) {
+                    automation.completed = 1;
+                    stopAutomation('COMPLETED');
+                    break;
+                }
+                continue;
+            }
             if (!(await submitPracticeAnswer(question, ready.button, runId, currentAdapter))) break;
         }
     }
@@ -2241,6 +2330,77 @@ function mountJournalCountdown(signal: AbortSignal) {
         return true;
     }
 
+    // ⇧4 (Shift + ₹ on keyboards that print it there) answers only the question
+    // currently shown on this screen. The physical Digit4 code is layout-stable
+    // across macOS, Windows and Linux; Shift alone is required, so ⌘⇧4 (screenshot)
+    // and ⌃/⌥/⌘ combinations never trigger it.
+    function isSingleQuestionShortcut(e: KeyboardEvent) {
+        return !e.repeat && !e.isComposing && !e.defaultPrevented
+            && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
+            && (e.code === 'Digit4' || e.key === '₹');
+    }
+
+    function handleSingleQuestionShortcut(e: KeyboardEvent, isTyping = false) {
+        if (!isSingleQuestionShortcut(e)) return false;
+        // Radio and checkbox focus is normal after an option click; Shift+4
+        // must still work there. Real text targets keep typing their `$`/`₹`.
+        const active = document.activeElement as HTMLElement | null;
+        const optionFocus = active instanceof HTMLInputElement
+            && (active.type === 'radio' || active.type === 'checkbox');
+        if (isTyping && !optionFocus) return false;
+        e.preventDefault();
+        e.stopPropagation();
+        startSingleQuestionAutomation();
+        return true;
+    }
+
+    /** Shift+4: solve and submit the question on screen, then stop. */
+    function startSingleQuestionAutomation() {
+        if (directRunStarting) return;
+        const journal = window.BrowserAssistantJournal;
+        if (automation.running) {
+            showAutomationNotice('Automation is already running. Pause or stop it before solving a single question.');
+            return;
+        }
+        if (directRun) return; // An unfinished recorded run exists; Alt+A owns it.
+        if (journal?.matches()) {
+            showAutomationNotice('Journal pages use Alt+A; Shift+4 answers option questions only.');
+            return;
+        }
+        const coding = window.BrowserAssistantCoding;
+        if (coding?.getQuestion(document) || coding?.getOnlineIdeQuestion?.(document, location)) {
+            showAutomationNotice('Shift+4 answers option questions only; coding problems use Alt+A.');
+            return;
+        }
+        const context = getAutomationContext();
+        const adapter = getAutomationAdapter(context);
+        if (context.mode !== 'FULL' || !adapter
+            || !automationPolicy.canExecute('select', context)
+            || !automationPolicy.canExecute('validate', context)
+            || !automationPolicy.canExecute('submit', context)) {
+            showAutomationNotice('This page is not available for automation.');
+            return;
+        }
+        const question = getAuthorizedQuestion(context);
+        if (!question) {
+            showAutomationNotice('No question is visible on this screen.');
+            return;
+        }
+        const type = /quiz/i.test(location.pathname) ? 'Quiz' : 'MCQ';
+        directRun = {id: crypto.randomUUID(), type, url: location.origin + location.pathname,
+            started_at: new Date().toISOString(), ended_at: null, total: 1, completed: 0, failed: 0,
+            status: 'Running', revision: 0};
+        directRunStarting = true;
+        saveDirectRun();
+        const started = startPracticeAutomation({oneShot: true});
+        directRunStarting = false;
+        updateDirectRun();
+        void started.catch(error => {
+            automation.error = error.message || 'The single-question run could not start.';
+            stopAutomation('ERROR');
+        });
+    }
+
     // ⌃⇧ chords: Control + Shift. Control never rewrites the typed character,
     // so the physical key code arrives intact on every macOS keyboard layout.
     function isControlShiftChord(e: KeyboardEvent, letter: string) {
@@ -2314,6 +2474,7 @@ function mountJournalCountdown(signal: AbortSignal) {
         const shortcutTyping = isTyping
             || Boolean((active as Element | null)?.closest?.(editorSelector))
             || e.composedPath().some(node => node instanceof Element && node.matches(editorSelector));
+        if (handleSingleQuestionShortcut(e, shortcutTyping)) return;
         if (handleAutomationShortcut(e, shortcutTyping)) return;
         if (handlePanelShortcut(e)) return;
 
@@ -2797,7 +2958,10 @@ function mountJournalCountdown(signal: AbortSignal) {
                     <button class="assistant-auto-btn" id="assistant-auto-pause-btn" aria-keyshortcuts="Alt+A Alt+Shift+A" title="Pause or resume (Alt + A)" disabled>Pause</button>
                     <button class="assistant-auto-btn stop" id="assistant-auto-stop-btn" disabled>■ Stop</button>
                 </div>
-                <p class="assistant-automation-status">Alt + A: Start / Pause / Resume</p>
+                <div class="assistant-automation-actions assistant-qa-actions">
+                    <button class="assistant-auto-btn" id="assistant-single-solve-btn" aria-keyshortcuts="Shift+4" title="Answer only the question on this screen (Shift + 4)">✓ Solve this question</button>
+                </div>
+                <p class="assistant-automation-status">Alt + A: Start / Pause / Resume · Shift + 4: answer only this screen</p>
                 <button class="assistant-auto-btn" id="assistant-export-question-btn">Export question details</button>
             </section>
         `;
@@ -2900,7 +3064,8 @@ function mountJournalCountdown(signal: AbortSignal) {
             document.getElementById('assistant-history-btn').onclick = openHistory;
             document.getElementById('assistant-scan-btn')?.addEventListener('click', scanPage);
             document.getElementById('assistant-vision-btn')?.addEventListener('click', () => { void visionScan(); });
-            document.getElementById('assistant-auto-start-btn')?.addEventListener('click', startPracticeAutomation);
+            document.getElementById('assistant-auto-start-btn')?.addEventListener('click', () => void startPracticeAutomation());
+            document.getElementById('assistant-single-solve-btn')?.addEventListener('click', startSingleQuestionAutomation);
             document.getElementById('assistant-export-question-btn')?.addEventListener('click', exportQuestionDiagnostic);
             document.getElementById('assistant-auto-pause-btn')?.addEventListener('click', pauseOrResumeAutomation);
             document.getElementById('assistant-auto-stop-btn')?.addEventListener('click', () => stopAutomation());

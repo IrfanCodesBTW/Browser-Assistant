@@ -133,6 +133,15 @@
             else if (event.shiftKey && (key === 'j' || event.code === 'KeyJ')) {event.preventDefault(); void send('journal');}
             return;
         }
+        // ⇧4 mirrors the floating panel's single-question shortcut while the
+        // separate window has focus. Radio or checkbox focus must not block it,
+        // but text targets keep typing their `$`/`₹`.
+        if (event.shiftKey && (event.code === 'Digit4' || event.key === '₹')) {
+            const target = event.target as Element;
+            const typingText = target.closest?.('textarea,select,[contenteditable="true"]')
+                || (target instanceof HTMLInputElement && target.type !== 'radio' && target.type !== 'checkbox');
+            if (!typingText) {event.preventDefault(); void send('single'); return;}
+        }
         const focused = event.target as Element;
         if (focused.closest('input,textarea,select,[contenteditable="true"]')) return;
         if (focused.matches('[role="tab"]')) {

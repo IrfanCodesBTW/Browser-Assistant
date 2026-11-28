@@ -29,6 +29,7 @@ has been verified. The final audit report records executed verification separate
 | [x] | Backtick / ] / backslash / [ shortcuts | content.js keyboard handler, popup hints |
 | [x] | Backtick / ] / backslash / [ shortcuts, ⌃⇧O/X/S/M chords, and matching browser commands | content.js keyboard handler, background command forwarding, panel-shortcuts tests, scripts/test_keyboard_shortcuts.cjs |
 | [x] | ⌥A Start/Pause/Resume, ⌥⇧A still supported | automation-shortcut tests |
+| [x] | ⇧4 one-question run (Shift + 4): tick and submit only the question on screen, never advance | single-question-shortcut and single-question-run tests, scripts/test_keyboard_shortcuts.cjs |
 | [x] | ⌥⇧J journal workflow | journal-automation.js and tests |
 | [x] | Errors, notifications, request retry/cancellation | answer-requests.js and tests |
 | [x] | Saving-to-Saved wait and final quiz confirmation | quiz-final and transition tests |

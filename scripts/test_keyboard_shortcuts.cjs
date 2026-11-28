@@ -89,6 +89,21 @@ test('Control chords and browser commands control the panel in Chromium', {timeo
         await send('panel:minimal');
         await page.waitForTimeout(250);
         assert.equal(await minimise(), 0, 'the browser command leaves minimal mode');
+
+        // ⇧4 answers only the question on screen. The fixture has no question,
+        // so the shortcut must only show a notice and leave the panel alone.
+        await page.click('body'); // drop the earlier field focus so ⇧4 is free
+        const panelVisibleBefore = await visible();
+        await page.keyboard.press('Shift+4');
+        const notice = page.locator('#assistant-automation-notice');
+        await notice.waitFor();
+        assert.match(await notice.textContent(), /No question is visible on this screen/);
+        assert.equal(await visible(), panelVisibleBefore, 'Shift+4 does not move or close the panel');
+        await page.click('#field');
+        await notice.waitFor({state: 'detached'}); // the earlier notice times out after 5 s
+        await page.keyboard.press('Shift+4');
+        assert.ok((await page.inputValue('#field')).length >= 1, 'Shift+4 types into a focused field');
+        assert.equal(await notice.count(), 0, 'typing Shift+4 in a field does not start a run');
     } finally {
         await context.close();
         await new Promise(resolve => server.close(resolve));
